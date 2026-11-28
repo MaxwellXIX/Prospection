@@ -997,10 +997,11 @@ const showTodo=()=>{
   if(me)list.sort((a,b)=>dist(me,a)-dist(me,b));else list.sort((a,b)=>(a.relance||'').localeCompare(b.relance||''));
   const up=Object.values(D.houses).filter(h=>h.rdvDate&&h.rdvDate>=today()&&!['signe','refus','aucun'].includes(h.statut)).sort((a,b)=>(a.rdvDate+(a.rdvHeure||'')).localeCompare(b.rdvDate+(b.rdvHeure||'')));
   openPanel(`<div class="grab"></div><h2>À faire</h2>
+  <div class="acts" style="margin-top:4px"><button class="btn wide" id="bLead" style="background:#e8559a">+ Nouveau lead</button><button class="btn wide" id="bRdvNew" style="background:#1f9d55">+ Prise de RDV</button></div>
   ${(()=>{const td=up.filter(h=>h.rdvDate===today()),nx=up.filter(h=>h.rdvDate!==today());
     return (td.length?`<div class="lab" style="margin-top:4px">Aujourd’hui · ${td.length} RDV</div>${td.map(nextRdvCard).join('')}`:`<p class="sub" style="margin:6px 0 0">Pas de RDV aujourd’hui.</p>`)
       +(nx.length?`<div class="lab">RDV à venir</div>${nx.map(rdvItem).join('')}`:'')})()}
-  <div class="acts" style="margin-top:4px"><button class="btn wide" id="bLead" style="background:#e8559a">+ Nouveau lead agence</button></div>
+
   <div class="lab">Leads à traiter</div>
   ${leads.length?leads.map(leadItem).join(''):'<p class="empty">Aucun lead en attente.</p>'}
   <div class="lab">Organiser ma tournée à pied${me?' depuis ma position':' depuis le centre de la carte'}</div>
@@ -1089,7 +1090,8 @@ PN.addEventListener('click',e=>{
   if(lm){const h=D.houses[lm.dataset.lmsg];h.lead=h.lead||{appels:[]};h.lead.appels.push(new Date().toISOString());h.lead.etat='message';h.relance=addDays(1);save();render();haptic();toast(`Appel n°${h.lead.appels.length} noté · rappel programmé demain`);showTodo();return}
   const lr=e.target.closest('[data-lrdv]');
   if(lr){const h=D.houses[lr.dataset.lrdv];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(h.id,null,null,{tab:'client',full:true});cur.statut='rdv';cur.relance='';cur.heure='';cur.rdvDate='';cur.rdvHeure='';persist();await redraw();toast('Indique la date et l’heure du RDV')},300);return}
-  if(e.target.id==='bLead'){openLead();return}
+  if(e.target.id==='bLead'){openLead('lead');return}
+  if(e.target.id==='bRdvNew'){openLead('rdv');return}
   if(e.target.id==='bImpDv'){$('fDevis').click();return}
   const it=e.target.closest('.item');
   if(it){const h=D.houses[it.dataset.id];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(h.id),350);return}
@@ -1147,12 +1149,13 @@ function tournee(mins){
 
 /* =================== Leads agence =================== */
 let lDraft=null;
-function openLead(){lDraft={txt:'',nom:'',tel:'',adresse:'',etat:'contacter',date:'',heure:'',note:'',files:[]};drawLead();$('leadM').classList.add('open')}
+function openLead(mode){const r=mode==='rdv';lDraft={mode:r?'rdv':'lead',source:r?'tape':'agence',besoins:[],txt:'',nom:'',tel:'',adresse:'',etat:r?'rdv':'contacter',date:r?today():'',heure:'',note:'',files:[]};drawLead();$('leadM').classList.add('open')}
 function closeLead(saved){if(!saved&&lDraft)for(const f of lDraft.files)store.del(f.k).catch(()=>{});$('leadM').classList.remove('open')}
 function drawLead(){
   const L2=lDraft;
-  $('leadBox').innerHTML=`<h2 style="margin:0 0 4px;font-size:19px;color:#e8559a">Nouveau lead agence</h2>
-  <p class="sub">Ajoute la photo ou le fichier du lead, et colle le texte si tu l’as : je remplis les champs, tu vérifies.</p>
+  const R=L2.mode==='rdv',col=R?'#1f9d55':'#e8559a';
+  $('leadBox').innerHTML=`<h2 style="margin:0 0 4px;font-size:19px;color:${col}">${R?'Prise de RDV':'Nouveau lead agence'}</h2>
+  <p class="sub">${R?'Le client, l’adresse, la date : la fiche et le point sur la carte sont créés d’un coup.':'Ajoute la photo ou le fichier du lead, et colle le texte si tu l’as : je remplis les champs, tu vérifies.'}</p>
   <div class="thumbs">${L2.files.map(f=>f.t==='photo'?`<img src="${esc(cache[f.k]||'')}" alt="Lead">`:`<div class="addph" style="border-style:solid">PDF<br>${esc(f.n.slice(0,14))}</div>`).join('')}<label class="addph">+ Photo ou fichier<input type="file" accept="image/*,application/pdf" multiple id="lFile"></label></div>
   <textarea id="lTxt" style="margin-top:8px" placeholder="Colle ici le SMS ou le mail de l’agence">${esc(L2.txt)}</textarea>
   <div class="acts" style="margin-top:6px"><button class="btn wide" id="lPaste" style="background:#e8559a">Coller la fiche de Claude</button><button class="btn ghost" id="lParse">Remplir</button></div>
@@ -1160,12 +1163,15 @@ function drawLead(){
   <div class="row"><input id="lNom" placeholder="Nom" value="${esc(L2.nom)}"><input id="lTel" placeholder="Téléphone" inputmode="tel" value="${esc(L2.tel)}"></div>
   <input id="lAdr" placeholder="Adresse complète" value="${esc(L2.adresse)}" style="margin-top:8px">
   <input id="lMail" placeholder="E-mail (facultatif)" inputmode="email" value="${esc(L2.email||'')}" style="margin-top:8px">
-  <div class="lab">Où en est le lead ?</div>
-  <div class="seg">${[['rdv','RDV déjà fixé'],['contacter','À contacter'],['message','Appelé + message vocal']].map(([k,l])=>`<button data-le="${k}" class="${L2.etat===k?'on':''}">${l}</button>`).join('')}</div>
+  <div class="lab">Sujet</div>
+  <div class="needs">${BESOINS.map(b=>`<button class="need${L2.besoins.includes(b)?' sel':''}" data-lb="${esc(b)}">${esc(b)}</button>`).join('')}</div>
+  ${R?`<div class="lab">Origine</div><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['tape','RDV en tape'],['agence','Lead agence']].map(([k,l])=>`<button data-lsrc="${k}" class="${L2.source===k?'on':''}">${l}</button>`).join('')}</div>`
+  :`<div class="lab">Où en est le lead ?</div>
+  <div class="seg">${[['rdv','RDV déjà fixé'],['contacter','À contacter'],['message','Appelé + message vocal']].map(([k,l])=>`<button data-le="${k}" class="${L2.etat===k?'on':''}">${l}</button>`).join('')}</div>`}
   ${L2.etat==='rdv'?`<div class="lab">Date et heure du RDV</div><div class="row"><input id="lDate" type="date" value="${esc(L2.date)}"><input id="lHeure" type="time" value="${esc(L2.heure)}"></div>`:''}
   ${L2.etat==='message'?'<p class="sub" style="margin-top:8px">L’appel d’aujourd’hui est noté et un rappel est programmé demain.</p>':''}
   <div class="lab">Note</div><textarea id="lNote" placeholder="Ex : demande pour gouttières, dispo après 17h">${esc(L2.note)}</textarea>
-  <div class="acts"><button class="btn ghost" id="lCancel">Annuler</button><button class="btn wide" id="lOk" style="background:#e8559a">Ajouter le lead</button></div>`;
+  <div class="acts"><button class="btn ghost" id="lCancel">Annuler</button><button class="btn wide" id="lOk" style="background:${col}">${R?'Créer le RDV':'Ajouter le lead'}</button></div>`;
 }
 function keepLead(){const g=id=>$(id)?$(id).value:undefined;const L2=lDraft;
   L2.txt=g('lTxt')??L2.txt;L2.nom=(g('lNom')??L2.nom).trim();L2.tel=(g('lTel')??L2.tel).trim();L2.adresse=(g('lAdr')??L2.adresse).trim();L2.email=(g('lMail')??L2.email??'').trim();L2.note=(g('lNote')??L2.note).trim();
@@ -1222,6 +1228,8 @@ LB.addEventListener('change',async e=>{
 $('leadM').addEventListener('click',e=>{if(e.target.id==='leadM')closeLead(false)});
 LB.addEventListener('click',async e=>{
   const le=e.target.closest('[data-le]');if(le){keepLead();lDraft.etat=le.dataset.le;drawLead();return}
+  const lb=e.target.closest('[data-lb]');if(lb){keepLead();const b=lb.dataset.lb;lDraft.besoins=lDraft.besoins.includes(b)?lDraft.besoins.filter(x=>x!==b):[...lDraft.besoins,b];drawLead();return}
+  const ls=e.target.closest('[data-lsrc]');if(ls){keepLead();lDraft.source=ls.dataset.lsrc;drawLead();return}
   const id=e.target.id;
   if(id==='lParse'){keepLead();const p=parseLead(lDraft.txt);if(!Object.keys(p).length){toast('Je n’ai rien reconnu : remplis les champs à la main');return}
     applyParsed(p);return}
@@ -1233,6 +1241,7 @@ LB.addEventListener('click',async e=>{
   if(id==='lOk'){keepLead();const L2=lDraft;
     if(!L2.adresse){toast('Indique au moins l’adresse');return}
     if(L2.etat==='rdv'&&!L2.date){toast('Indique la date du RDV');return}
+    if(L2.mode==='rdv'&&!L2.heure){toast('Indique l’heure du RDV');return}
     e.target.disabled=true;e.target.textContent='Recherche de l’adresse…';
     let g=null;
     for(const u of[`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(L2.adresse)}&limit=1`,`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(L2.adresse)}&limit=1`]){
@@ -1240,15 +1249,16 @@ LB.addEventListener('click',async e=>{
     }
     if(!g){e.target.disabled=false;e.target.textContent='Ajouter le lead';toast('Adresse introuvable : vérifie-la (numéro, rue, code postal)');return}
     const h=blank(L.latLng(g.lat,g.lng),null);
-    Object.assign(h,{nom:L2.nom,tel:L2.tel,email:L2.email||'',adresse:g.label,note:L2.note,source:'agence',lead:{etat:L2.etat,appels:L2.etat==='message'?[new Date().toISOString()]:[]}});
+    Object.assign(h,{nom:L2.nom,tel:L2.tel,email:L2.email||'',adresse:g.label,note:L2.note,source:L2.source||'agence',besoins:[...(L2.besoins||[])]});
+    if(h.source==='agence')h.lead={etat:L2.etat,appels:L2.etat==='message'?[new Date().toISOString()]:[]};
     if(L2.etat==='rdv'){h.statut='rdv';h.rdvDate=L2.date;h.rdvHeure=L2.heure||'';h.relance=''}else{h.statut='lead';h.relance=L2.etat==='message'?addDays(1):today()}
     const near0=Object.values(D.houses).find(x=>dist(x,g)<15);if(near0){h.id=near0.id;h.hist=near0.hist;h.photos=near0.photos;h.devis=near0.devis;h.pdfs=near0.pdfs;h.ventes=near0.ventes;h.bid=near0.bid;h.lat=near0.lat;h.lng=near0.lng}
-    if(near0){h.photos=[...(near0.photos||[])];h.pdfs=[...(near0.pdfs||[])]}
+    if(near0){h.photos=[...(near0.photos||[])];h.pdfs=[...(near0.pdfs||[])];h.besoins=[...new Set([...(near0.besoins||[]),...h.besoins])]}
     for(const f of L2.files){if(f.t==='photo')h.photos.push(f.k);else h.pdfs.push({id:f.k,name:f.n,date:today()})}
     L2.files=[];
     closeSheet();cur=h;persist();cur=null;
     closeLead(true);haptic();
-    toast(L2.etat==='rdv'?`RDV ajouté le ${fdateL(L2.date)}${L2.heure?' à '+L2.heure:''}`:'Lead ajouté à « À faire »');
+    toast(L2.etat==='rdv'?`RDV créé le ${fdateL(L2.date)}${L2.heure?' à '+L2.heure:''}`:'Lead ajouté à « À faire »');
     if(PN.classList.contains('open')&&PN.dataset.c==='todo')showTodo();
   }
 });

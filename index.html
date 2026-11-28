@@ -232,6 +232,30 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
 .mnav{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
 .mnav b{flex:1;text-align:center;font-size:17px;text-transform:capitalize}
 .mnav button{width:44px;height:44px;border-radius:12px;border:0;background:var(--soft);color:var(--ink);font:700 18px Inter,sans-serif}
+/* v9 couleurs */
+.panel{--tc:var(--accent);background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 18%,var(--card)) 0,var(--card) 200px)}
+.panel[data-c=todo]{--tc:#f28c28}.panel[data-c=devis]{--tc:#0fa3a3}.panel[data-c=gains]{--tc:#1f9d55}.panel[data-c=stats]{--tc:#7b3fe4}.panel[data-c=menu]{--tc:var(--brand2)}
+.panel h2{color:color-mix(in srgb,var(--tc) 70%,var(--ink))}
+.panel .grab{background:color-mix(in srgb,var(--tc) 55%,transparent);width:48px}
+.kpi{--k:var(--tc);background:linear-gradient(135deg,color-mix(in srgb,var(--k) 24%,var(--card)),color-mix(in srgb,var(--k) 8%,var(--card)));border:1px solid color-mix(in srgb,var(--k) 30%,transparent);border-radius:14px}
+.kpi b{color:color-mix(in srgb,var(--k) 72%,var(--ink));font-size:clamp(15px,5.2vw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel[data-c=gains] .kpi:nth-child(1){--k:#7b3fe4}.panel[data-c=gains] .kpi:nth-child(2){--k:#1f9d55}.panel[data-c=gains] .kpi:nth-child(3){--k:#e0a800}
+.panel[data-c=gains] .list .r{color:color-mix(in srgb,#1f9d55 75%,var(--ink))}
+.panel .lab{color:color-mix(in srgb,var(--tc) 55%,var(--mute))}
+.mnav button{background:color-mix(in srgb,var(--tc) 18%,var(--card));color:var(--ink)}
+.dchips button.on{background:var(--tc);border-color:var(--tc)}
+.tabs button[data-t=carte].on,.tabs button[data-t=menu].on{color:var(--brand2)}
+.tabs button[data-t=todo].on{color:#f28c28}.tabs button[data-t=devis].on{color:#0fa3a3}.tabs button[data-t=gains].on{color:#1f9d55}.tabs button[data-t=stats].on{color:#7b3fe4}
+.tabs button.on svg{filter:drop-shadow(0 2px 6px color-mix(in srgb,currentColor 45%,transparent))}
+.sheet#sheet{background:linear-gradient(180deg,color-mix(in srgb,var(--sc,#9aa3ad) 18%,var(--card)) 0,var(--card) 170px)}
+.sheet#sheet .stabs{background:var(--card)}
+.stabs button.on{background:color-mix(in srgb,var(--sc,var(--accent)) 20%,var(--card))}
+.btn{background:var(--primary)}
+.btn.ok{background:#1f9d55}
+#q:focus{outline:2px solid var(--brand2)}
+.dhead{border-bottom-color:var(--doc)}.dhead .co b{color:var(--doc)}table.dt th{background:var(--doc)}.dtot .big{border-top-color:var(--doc)}
+.gpspill{position:fixed;z-index:550;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 66px);background:#f28c28;color:#fff;font:600 13px Inter,sans-serif;padding:7px 12px;border-radius:20px;box-shadow:var(--shadow);white-space:nowrap}
+.gpspill:empty{display:none}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -258,6 +282,7 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
   <button class="fab glass" id="bLoc" aria-label="Me localiser"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
 </div>
 <div class="hint" id="hint"></div>
+<div class="gpspill" id="gpsPill"></div>
 <nav class="tabs glass" id="tabs">
   <button data-t="carte" class="on"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>Carte</button>
   <button data-t="todo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>À faire<b id="nTodo"></b></button>
@@ -298,7 +323,7 @@ const BESOINS=['Toiture / démoussage','Hydrofuge','Gouttières','Velux','Nettoy
 const DEF_SETTINGS={
   societe:"Eco Trait'Toit",forme:'SAS',agence:'Agence de Concarneau',adresse:'',siret:'',tva:'',rcs:'',
   decennale:'',zone:'',mediateur:'',mailSociete:'',
-  nom:'',prenom:'',tel:'',mail:'',validite:30,avis:'',
+  nom:'',prenom:'',tel:'',mail:'',validite:30,avis:'',brand1:'#14213d',brand2:'#2f6fe0',
   remu:{fixe:0,net:78,cats:[{n:'Hydrofuge pur',t:9},{n:'Résine hydrofuge',t:5},{n:'Ravalement imper / RPE',t:7},{n:'Ravalement déco',t:4},{n:'Gouttières',t:3},{n:'Couverture',t:3}]},
   scripts:{
     'Toiture / démoussage':{a:"Bonjour ! Je passe dans le quartier pour les toitures. La vôtre commence à verdir côté nord : je vous fais un diagnostic gratuit en 10 minutes pour savoir où vous en êtes ?",o:"« Pas le moment » → le diagnostic est gratuit, c’est juste pour savoir dans combien de temps il faudra intervenir.\n« Trop cher » → un démoussage maintenant coûte bien moins cher que des tuiles à remplacer dans quelques années."},
@@ -514,6 +539,7 @@ async function drawSheet(){
     ${h.hist.length?`<ul class="hist" style="margin-top:10px">${h.hist.slice().reverse().map(x=>`<li>${esc(fdateL(x.d))}${x.h!=null?' · '+x.h+' h':''} · ${esc(SMAP[x.s]?.l||x.s)}</li>`).join('')}</ul>`:'<p class="empty">Pas encore d’historique.</p>'}
     ${h.isNew?'':'<div class="acts"><button class="btn del" id="bDel">Supprimer cette maison</button></div>'}`;
   }
+  SH.style.setProperty('--sc',SMAP[h.statut]?.c||'#9aa3ad');
   SH.innerHTML=`<div class="shead" id="shead"><div class="grab"></div>
   <div class="htop"><div class="ht"><h2 id="hTitle">${esc(h.adresse||'Adresse en cours…')}</h2><p class="sub">${sub}</p></div><button class="xbtn" id="bX" aria-label="Fermer">✕</button></div></div>
   ${ch?`<div class="info">Chantier signé à ${Math.round(ch.d)} m : ${esc(ch.h.adresse||'maison voisine')}.</div>`:''}
@@ -582,6 +608,10 @@ SH.addEventListener('touchend',e=>{
   if(SH.classList.contains('peek')){if(dy<-40)setMode('full');else if(dy>60)closeSheet()}
   else if(SH.classList.contains('open')&&tScroll<=0&&dy>80){keepInputs();setMode('peek');SH.scrollTop=0}
 },{passive:true});
+let py=null,pScroll=0;
+PN.addEventListener('touchstart',e=>{py=e.touches[0].clientY;pScroll=PN.scrollTop},{passive:true});
+PN.addEventListener('touchend',e=>{if(py==null)return;const dy=e.changedTouches[0].clientY-py;py=null;if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;if(pScroll<=0&&dy>70)closePanel()},{passive:true});
+PN.addEventListener('click',e=>{if(e.target.classList.contains('grab'))closePanel()});
 async function redraw(){const y=SH.scrollTop;await drawSheet();SH.scrollTop=y}
 function keepInputs(){
   if(!cur)return;const v=id=>$(id);
@@ -935,7 +965,7 @@ PN.addEventListener('click',e=>{
 });
 function openPanel(html){if(!$('dv').classList.contains('open'))closeSheet();PN.innerHTML=html;PN.classList.add('open');PN.scrollTop=0;$('veil').classList.add('show')}
 function closePanel(){PN.classList.remove('open');PN.style.zIndex='';if(!cur||!SH.classList.contains('open'))$('veil').classList.remove('show');setTab('carte')}
-function setTab(t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
+function setTab(t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t!=='carte')PN.dataset.c=t}
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;
   if(t==='carte'){closeSheet();closePanel();return}
   ({todo:showTodo,devis:()=>showDevisList('tous'),gains:showGains,stats:showStats,menu:showMenu})[t]();setTab(t)};
@@ -944,7 +974,7 @@ function showDevisList(f){
   const list=all.filter(x=>f==='tous'||x.d.statut===f);
   const sum=st=>all.filter(x=>x.d.statut===st).reduce((s,x)=>s+devisTotal(x.d).ttc,0);
   openPanel(`<div class="grab"></div><h2>Devis</h2>
-  <div class="kpis"><div class="kpi"><b>${eur(sum('signe')).replace(',00','')}</b><span>signés</span></div><div class="kpi"><b>${eur(sum('envoye')).replace(',00','')}</b><span>en attente</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
+  <div class="kpis"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
   <div class="dchips">${[['tous','Tous'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
   <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>N° ${esc(d.num)} · ${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ttc)}</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
   setTab('devis');
@@ -1043,10 +1073,10 @@ function showGains(){
   const yca=months.reduce((a,m)=>a+m.ca,0),yc=months.reduce((a,m)=>a+m.c,0),mx=Math.max(1,...months.map(m=>m.ca));
   const nbm=months.filter(m=>m.ca>0).length||1;
   const [yy,mm]=gMonth.split('-');
-  const e0=n=>eur(n).replace(',00','');
+  const e0=n=>Math.round(n).toLocaleString('fr-FR')+' €';
   openPanel(`<div class="grab"></div><h2>Gains</h2>
   <div class="mnav"><button data-gm="-1" aria-label="Mois précédent">‹</button><b>${MOIS[+mm-1]} ${yy}</b><button data-gm="1" aria-label="Mois suivant">›</button></div>
-  <div class="kpis"><div class="kpi"><b>${e0(ca)}</b><span>CA HT signé</span></div><div class="kpi"><b>${e0(com)}</b><span>commissions</span></div><div class="kpi"><b>${e0(net)}</b><span>net estimé${R.fixe?' (fixe compris)':''}</span></div></div>
+  <div class="kpis"><div class="kpi"><b>${e0(ca)}</b><span>CA HT signé</span></div><div class="kpi"><b>${e0(com)}</b><span>commissions brutes</span></div><div class="kpi"><b>${e0(net)}</b><span>net estimé${R.fixe?' (fixe compris)':''}</span></div></div>
   <p class="sub" style="margin-top:8px">Brut estimé : ${eur(brut)}${R.fixe?` (fixe ${eur(R.fixe)} + commissions)`:''} · net ≈ ${R.net} % du brut. Estimation indicative, ta fiche de paie fait foi.</p>
   <div class="lab">Par prestation</div>
   ${Object.keys(byCat).length?`<div class="list">${Object.entries(byCat).sort((a,b)=>b[1].c-a[1].c).map(([k,o])=>`<div class="li"><span>${esc(k)}<small>${String(o.t).replace('.',',')} % sur ${eur(o.ca)} HT</small></span><span class="r">${eur(o.c)}</span></div>`).join('')}</div>`:'<p class="empty">Aucune vente ce mois-ci.</p>'}
@@ -1075,7 +1105,7 @@ function keepRemu(){
 }
 
 /* =================== Réglages entreprise & tarifs =================== */
-const SET_FIELDS=[['societe','Société'],['forme','Forme juridique'],['agence','Agence'],['adresse','Adresse de l’agence'],['siret','SIRET'],['tva','N° TVA'],['rcs','RCS (voir Kbis)'],['decennale','Assurance décennale (assureur, n°)'],['zone','Couverture géographique de l’assurance'],['mediateur','Médiateur de la consommation (nom, site)'],['mailSociete','E-mail de la société (rétractation)'],['prenom','Ton prénom'],['nom','Ton nom'],['tel','Ton téléphone'],['mail','Ton e-mail'],['validite','Validité des devis (jours)'],['avis','Lien de demande d’avis Google']];
+const SET_FIELDS=[['societe','Société'],['forme','Forme juridique'],['agence','Agence'],['adresse','Adresse de l’agence'],['siret','SIRET'],['tva','N° TVA'],['rcs','RCS (voir Kbis)'],['decennale','Assurance décennale (assureur, n°)'],['zone','Couverture géographique de l’assurance'],['mediateur','Médiateur de la consommation (nom, site)'],['mailSociete','E-mail de la société (rétractation)'],['prenom','Ton prénom'],['nom','Ton nom'],['tel','Ton téléphone'],['mail','Ton e-mail'],['validite','Validité des devis (jours)'],['avis','Lien de demande d’avis Google'],['brand1','Couleur principale de l’entreprise'],['brand2','Couleur secondaire de l’entreprise']];
 function openSettings(fromDevis){drawSettings();if(fromDevis){PN.style.zIndex='2100';PN.classList.add('open')}}
 function drawSettings(){
   const S=D.settings;
@@ -1087,7 +1117,7 @@ function drawSettings(){
   <div class="lab">Tes accroches par besoin</div>
   ${BESOINS.map(b=>`<div class="ln"><b style="font-size:14px">${esc(b)}</b><textarea data-sa="${esc(b)}" placeholder="Ta phrase d’ouverture">${esc(S.scripts[b]?.a||'')}</textarea><textarea data-so="${esc(b)}" placeholder="Réponses aux objections" style="margin-top:6px">${esc(S.scripts[b]?.o||'')}</textarea></div>`).join('')}
   <div class="lab">Entreprise et interlocuteur</div>
-  ${SET_FIELDS.map(([k,l])=>`<label class="sub" style="display:block;margin:10px 0 4px">${esc(l)}</label><input data-s="${k}" value="${esc(S[k])}">`).join('')}
+  ${SET_FIELDS.map(([k,l])=>`<label class="sub" style="display:block;margin:10px 0 4px">${esc(l)}</label><input data-s="${k}"${k.startsWith('brand')?' type="color" style="height:48px;padding:4px"':''} value="${esc(S[k])}">`).join('')}
   <div class="acts"><button class="btn" id="setSave">Enregistrer</button><button class="btn ghost" data-close>Fermer</button></div>`);
 }
 function keepSettings(){
@@ -1097,7 +1127,7 @@ function keepSettings(){
   PN.querySelectorAll('[data-so]').forEach(i=>{const b=i.dataset.so;S.scripts[b]=S.scripts[b]||{};S.scripts[b].o=i.value.trim()});
   PN.querySelectorAll('[data-ci]').forEach(el=>{const c=S.catalogue[+el.dataset.ci];el.querySelectorAll('[data-c]').forEach(i=>{const f=i.dataset.c;c[f]=(f==='d'||f==='u')?i.value:(parseFloat(String(i.value).replace(',','.'))||0)})});
 }
-async function saveSettings(){keepSettings();save();closePanel();toast('Réglages enregistrés');if($('dv').classList.contains('open'))await redrawDv()}
+async function saveSettings(){keepSettings();save();applyBrand();closePanel();toast('Réglages enregistrés');if($('dv').classList.contains('open'))await redrawDv()}
 
 /* =================== Stats =================== */
 const showStats=()=>{
@@ -1176,7 +1206,7 @@ $('fImport').onchange=async e=>{
 };
 
 /* =================== GPS et alertes =================== */
-let meMk=null,watching=false;
+let meMk=null,meCirc=null,watching=false;
 $('bLoc').onclick=()=>{
   if(!navigator.geolocation){toast('GPS indisponible sur ce navigateur');return}
   follow=!follow;$('bLoc').classList.toggle('on',follow);
@@ -1186,7 +1216,13 @@ $('bLoc').onclick=()=>{
 function startWatch(){
   watching=true;
   navigator.geolocation.watchPosition(p=>{
-    me={lat:p.coords.latitude,lng:p.coords.longitude};
+    const acc=p.coords.accuracy||9999;
+    if(acc>200){$('gpsPill').textContent=`Position approximative (± ${acc>=1000?(acc/1000).toFixed(1).replace('.',',')+' km':Math.round(acc)+' m'}) · recherche du GPS…`;if(me)return}
+    else $('gpsPill').textContent='';
+    me={lat:p.coords.latitude,lng:p.coords.longitude,acc};
+    if(!meCirc)meCirc=L.circle([me.lat,me.lng],{radius:acc,color:'#2f6fe0',weight:1,fillColor:'#2f6fe0',fillOpacity:.12,interactive:false}).addTo(map);
+    else{meCirc.setLatLng([me.lat,me.lng]);meCirc.setRadius(acc)}
+    if(acc>200)return;
     if(!meMk)meMk=L.marker([me.lat,me.lng],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18]}),interactive:false,zIndexOffset:1000}).addTo(map);
     else meMk.setLatLng([me.lat,me.lng]);
     if(follow)map.panTo([me.lat,me.lng]);
@@ -1194,6 +1230,7 @@ function startWatch(){
   },err=>{watching=false;follow=false;$('bLoc').classList.remove('on');toast(err.code===1?'Autorise la localisation pour ce site dans les réglages du téléphone':'Position GPS introuvable')},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
 function near(){
+  if(!me||me.acc>60)return;
   const now=Date.now();
   for(const h of todo()){
     if(['rdv','devis'].includes(h.statut))continue;
@@ -1221,6 +1258,13 @@ let tt;
 function toast(html,id){const t=$('toast');t.innerHTML=html;t.dataset.id=id||'';t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),id?7000:3000)}
 $('toast').onclick=()=>{const id=$('toast').dataset.id;$('toast').classList.remove('show');if(id&&D.houses[id])openHouse(id)};
 
+function applyBrand(){
+  const S=D.settings,r=document.documentElement.style,dark=matchMedia('(prefers-color-scheme: dark)').matches;
+  r.setProperty('--doc',S.brand1||'#14213d');r.setProperty('--brand',S.brand1||'#14213d');r.setProperty('--brand2',S.brand2||'#2f6fe0');
+  r.setProperty('--primary',dark?(S.brand2||'#3b6ef5'):(S.brand1||'#14213d'));r.setProperty('--accent',S.brand2||'#2f6fe0');
+}
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyBrand)}catch(e){}
+applyBrand();
 render();hint();loadBuildings();
 if(navigator.geolocation)startWatch();
 

@@ -1389,10 +1389,13 @@ if(navigator.geolocation)startWatch();
   map.setView([g.lat,g.lng],19);
   if(ex){await openHouse(ex.id)}else{await openHouse(null,L.latLng(g.lat,g.lng),null)}
   if(!cur)return;
-  cur.adresse=cur.adresse||g.label;cur.statut=ex&&ex.statut==='signe'?'signe':'rdv';
+  const isRdv=/^\d{4}-\d{2}-\d{2}$/.test(date)&&P.get('etat')!=='contacter';
+  cur.adresse=cur.adresse||g.label;cur.statut=ex&&ex.statut==='signe'?'signe':(isRdv?'rdv':'lead');
   if(nom&&!cur.nom)cur.nom=nom;if(tel&&!cur.tel)cur.tel=tel;
-  if(/^\d{4}-\d{2}-\d{2}$/.test(date))cur.relance=date;if(heure.length===5)cur.heure=heure;
-  persist();await redraw();toast('RDV ajouté depuis l’agenda');
+  const note=P.get('note');if(note)cur.note=cur.note?cur.note+'\n'+note:note;
+  if(P.get('source')==='agence'||!isRdv){cur.source='agence';cur.lead=cur.lead||{etat:'contacter',appels:[]}}
+  if(isRdv){cur.relance=date;if(heure.length===5)cur.heure=heure}else if(cur.statut==='lead')cur.relance=today();
+  persist();await redraw();toast(isRdv?'RDV ajouté':'Lead ajouté : pense à joindre la photo de la fiche (onglet Visite)');
 })();
 }
 </script>

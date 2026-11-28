@@ -994,8 +994,9 @@ const showTodo=()=>{
   if(me)list.sort((a,b)=>dist(me,a)-dist(me,b));else list.sort((a,b)=>(a.relance||'').localeCompare(b.relance||''));
   const up=Object.values(D.houses).filter(h=>h.rdvDate&&h.rdvDate>=today()&&!['signe','refus','aucun'].includes(h.statut)).sort((a,b)=>(a.rdvDate+(a.rdvHeure||'')).localeCompare(b.rdvDate+(b.rdvHeure||'')));
   openPanel(`<div class="grab"></div><h2>À faire</h2>
-  ${up.length?nextRdvCard(up[0]):''}
-  ${up.length>1?`<div class="lab">RDV suivants</div>${up.slice(1).map(rdvItem).join('')}`:''}
+  ${(()=>{const td=up.filter(h=>h.rdvDate===today()),nx=up.filter(h=>h.rdvDate!==today());
+    return (td.length?`<div class="lab" style="margin-top:4px">Aujourd’hui · ${td.length} RDV</div>${td.map(nextRdvCard).join('')}`:`<p class="sub" style="margin:6px 0 0">Pas de RDV aujourd’hui.</p>`)
+      +(nx.length?`<div class="lab">RDV à venir</div>${nx.map(rdvItem).join('')}`:'')})()}
   <div class="acts" style="margin-top:4px"><button class="btn wide" id="bLead" style="background:#e8559a">+ Nouveau lead agence</button></div>
   <div class="lab">Leads à traiter</div>
   ${leads.length?leads.map(leadItem).join(''):'<p class="empty">Aucun lead en attente.</p>'}
@@ -1021,7 +1022,7 @@ function calPill(h){const d=new Date(h.rdvDate+'T12:00:00');return`<span class="
 function nextRdvCard(h){
   const d=new Date(h.rdvDate+'T12:00:00'),tel=String(h.tel||'').replace(/\s/g,'');
   const big=d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}).replace(/^./,c=>c.toUpperCase());
-  return `<div class="nrdv"><div class="nw">Prochain RDV · ${esc(rdvWhen(h))}</div>
+  return `<div class="nrdv"><div class="nw">${esc(rdvWhen(h))}</div>
   <div class="nd">${esc(big)}${h.rdvHeure?' · '+esc(h.rdvHeure):''}</div>
   <div class="nn">${esc(h.nom||'Client')} · ${esc(ville(h))}${me?' · '+fmtD(dist(me,h)):''}</div>
   <div class="sub" style="margin:2px 0 0">${esc(rue(h))}</div>

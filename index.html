@@ -1037,10 +1037,11 @@ function drawLead(){
   <p class="sub">Ajoute la photo ou le fichier du lead, et colle le texte si tu l’as : je remplis les champs, tu vérifies.</p>
   <div class="thumbs">${L2.files.map(f=>f.t==='photo'?`<img src="${esc(cache[f.k]||'')}" alt="Lead">`:`<div class="addph" style="border-style:solid">PDF<br>${esc(f.n.slice(0,14))}</div>`).join('')}<label class="addph">+ Photo ou fichier<input type="file" accept="image/*,application/pdf" multiple id="lFile"></label></div>
   <textarea id="lTxt" style="margin-top:8px" placeholder="Colle ici le SMS ou le mail de l’agence">${esc(L2.txt)}</textarea>
-  <button class="btn ghost" id="lParse" style="width:100%;margin-top:6px">Remplir automatiquement</button>
+  <div class="acts" style="margin-top:6px"><button class="btn wide" id="lPaste" style="background:#e8559a">Coller la fiche de Claude</button><button class="btn ghost" id="lParse">Remplir</button></div>
   <div class="lab">Client</div>
   <div class="row"><input id="lNom" placeholder="Nom" value="${esc(L2.nom)}"><input id="lTel" placeholder="Téléphone" inputmode="tel" value="${esc(L2.tel)}"></div>
   <input id="lAdr" placeholder="Adresse complète" value="${esc(L2.adresse)}" style="margin-top:8px">
+  <input id="lMail" placeholder="E-mail (facultatif)" inputmode="email" value="${esc(L2.email||'')}" style="margin-top:8px">
   <div class="lab">Où en est le lead ?</div>
   <div class="seg">${[['rdv','RDV déjà fixé'],['contacter','À contacter'],['message','Appelé + message vocal']].map(([k,l])=>`<button data-le="${k}" class="${L2.etat===k?'on':''}">${l}</button>`).join('')}</div>
   ${L2.etat==='rdv'?`<div class="lab">Date et heure du RDV</div><div class="row"><input id="lDate" type="date" value="${esc(L2.date)}"><input id="lHeure" type="time" value="${esc(L2.heure)}"></div>`:''}
@@ -1049,9 +1050,29 @@ function drawLead(){
   <div class="acts"><button class="btn ghost" id="lCancel">Annuler</button><button class="btn wide" id="lOk" style="background:#e8559a">Ajouter le lead</button></div>`;
 }
 function keepLead(){const g=id=>$(id)?$(id).value:undefined;const L2=lDraft;
-  L2.txt=g('lTxt')??L2.txt;L2.nom=(g('lNom')??L2.nom).trim();L2.tel=(g('lTel')??L2.tel).trim();L2.adresse=(g('lAdr')??L2.adresse).trim();L2.note=(g('lNote')??L2.note).trim();
+  L2.txt=g('lTxt')??L2.txt;L2.nom=(g('lNom')??L2.nom).trim();L2.tel=(g('lTel')??L2.tel).trim();L2.adresse=(g('lAdr')??L2.adresse).trim();L2.email=(g('lMail')??L2.email??'').trim();L2.note=(g('lNote')??L2.note).trim();
   if($('lDate'))L2.date=g('lDate');if($('lHeure'))L2.heure=g('lHeure');}
+function parseLabeled(t){
+  const o={},F={};
+  for(const raw of t.split(/\n+/)){
+    const m=raw.match(/^\s*[-•*]?\s*(nom|prénom|prenom|téléphone|telephone|tél|tel|portable|mail|e-mail|email|adresse|cp|code postal|ville|projet|nature du projet|rdv|rendez-vous|date du rdv|note|remarque|connu par)\s*[:：]\s*(.*)$/i);
+    if(m)F[m[1].toLowerCase()]=m[2].trim();
+  }
+  if(Object.keys(F).length<2)return null;
+  const g=(...k)=>k.map(x=>F[x]).find(v=>v&&!/^(aucun|non|-|—)$/i.test(v))||'';
+  o.nom=[g('nom'),g('prénom','prenom')].filter(Boolean).join(' ');
+  const tel=g('téléphone','telephone','tél','tel','portable');if(tel)o.tel=tel;
+  const mail=g('mail','e-mail','email');if(mail)o.email=mail;
+  o.adresse=[g('adresse'),g('cp','code postal'),g('ville')].filter(Boolean).join(' ');
+  const pj=g('projet','nature du projet'),cn=g('connu par'),nt=g('note','remarque');
+  o.note=[pj&&'Projet : '+pj,cn&&'Connu par : '+cn,nt].filter(Boolean).join(' · ');
+  const r=g('rdv','rendez-vous','date du rdv');
+  if(r){const d=r.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);if(d){const y=d[3]?(d[3].length===2?'20'+d[3]:d[3]):String(new Date().getFullYear());o.date=`${y}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`;o.etat='rdv';const h=r.match(/(\d{1,2})\s?[h:]\s?(\d{2})?/i);if(h&&h.index>d.index&&+h[1]<24)o.heure=`${h[1].padStart(2,'0')}:${h[2]||'00'}`}}
+  for(const k of Object.keys(o))if(!o[k])delete o[k];
+  return o;
+}
 function parseLead(t){
+  const lab=parseLabeled(t);if(lab)return lab;
   const out={};const lines=t.split(/\n+/).map(x=>x.trim()).filter(Boolean);
   const tel=t.match(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/);if(tel)out.tel=tel[0].replace(/^\+33\s?/,'0').replace(/[^\d]/g,'').replace(/(\d{2})(?=\d)/g,'$1 ').trim();
   const adr=lines.find(l=>/\b\d{5}\b/.test(l)&&!/(?:\+33|0)[1-9](?:[\s.-]?\d{2}){4}/.test(l))||lines.find(l=>/\b(rue|avenue|av\.|chemin|impasse|allée|route|place|boulevard|bd|lieu[- ]dit|hameau|résidence|lotissement|kerl?)\b/i.test(l));
@@ -1064,6 +1085,11 @@ function parseLead(t){
   const h=t.match(/\b(\d{1,2})\s?[h:]\s?(\d{2})?\b/i);if(h&&+h[1]<24)out.heure=`${h[1].padStart(2,'0')}:${h[2]||'00'}`;
   if(out.date)out.etat='rdv';
   return out;
+}
+function applyParsed(p){
+  for(const k of['nom','tel','adresse','date','heure','email'])if(p[k])lDraft[k]=p[k];if(p.etat)lDraft.etat=p.etat;
+  if(p.note)lDraft.note=p.note;else if(!lDraft.note)lDraft.note=lDraft.txt.slice(0,300);
+  drawLead();haptic();toast('Champs remplis : vérifie avant d’ajouter');
 }
 const LB=$('leadBox');
 LB.addEventListener('change',async e=>{
@@ -1080,8 +1106,11 @@ LB.addEventListener('click',async e=>{
   const le=e.target.closest('[data-le]');if(le){keepLead();lDraft.etat=le.dataset.le;drawLead();return}
   const id=e.target.id;
   if(id==='lParse'){keepLead();const p=parseLead(lDraft.txt);if(!Object.keys(p).length){toast('Je n’ai rien reconnu : remplis les champs à la main');return}
-    for(const k of['nom','tel','adresse','date','heure'])if(p[k])lDraft[k]=p[k];if(p.etat)lDraft.etat=p.etat;
-    if(!lDraft.note)lDraft.note=lDraft.txt.slice(0,300);drawLead();toast('Champs remplis : vérifie avant d’ajouter');return}
+    applyParsed(p);return}
+  if(id==='lPaste'){keepLead();let t='';try{t=await navigator.clipboard.readText()}catch(err){}
+    if(!t){toast('Je n’arrive pas à lire le presse-papiers : colle le texte dans le cadre (appui long → Coller)');$('lTxt').focus();return}
+    lDraft.txt=t;const p=parseLead(t);if(!Object.keys(p).length){drawLead();toast('Texte collé, mais je n’ai rien reconnu : remplis les champs');return}
+    applyParsed(p);return}
   if(id==='lCancel'){closeLead(false);return}
   if(id==='lOk'){keepLead();const L2=lDraft;
     if(!L2.adresse){toast('Indique au moins l’adresse');return}
@@ -1093,7 +1122,7 @@ LB.addEventListener('click',async e=>{
     }
     if(!g){e.target.disabled=false;e.target.textContent='Ajouter le lead';toast('Adresse introuvable : vérifie-la (numéro, rue, code postal)');return}
     const h=blank(L.latLng(g.lat,g.lng),null);
-    Object.assign(h,{nom:L2.nom,tel:L2.tel,adresse:g.label,note:L2.note,source:'agence',lead:{etat:L2.etat,appels:L2.etat==='message'?[new Date().toISOString()]:[]}});
+    Object.assign(h,{nom:L2.nom,tel:L2.tel,email:L2.email||'',adresse:g.label,note:L2.note,source:'agence',lead:{etat:L2.etat,appels:L2.etat==='message'?[new Date().toISOString()]:[]}});
     if(L2.etat==='rdv'){h.statut='rdv';h.relance=L2.date;h.heure=L2.heure||''}else{h.statut='lead';h.relance=L2.etat==='message'?addDays(1):today()}
     const near0=Object.values(D.houses).find(x=>dist(x,g)<15);if(near0){h.id=near0.id;h.hist=near0.hist;h.photos=near0.photos;h.devis=near0.devis;h.pdfs=near0.pdfs;h.ventes=near0.ventes;h.bid=near0.bid;h.lat=near0.lat;h.lng=near0.lng}
     if(near0){h.photos=[...(near0.photos||[])];h.pdfs=[...(near0.pdfs||[])]}

@@ -949,7 +949,8 @@ const showTodo=()=>{
 function leadItem(h){
   const n=(h.lead?.appels||[]).length,tel=String(h.tel||'').replace(/\s/g,'');
   const st=h.lead?.etat==='message'?`${n} appel${n>1?'s':''} · message laissé${h.relance?' · rappeler le '+fdate(h.relance):''}`:'À contacter';
-  return `<button class="item" data-id="${esc(h.id)}"><span class="dot" style="background:#e8559a"></span><span>${esc(h.nom||h.adresse||'Lead')}<small>${esc(st)}${h.adresse&&h.nom?' · '+esc(h.adresse):''}</small></span></button>
+  const nf=(h.photos||[]).length+(h.pdfs||[]).length;
+  return `<button class="item" data-id="${esc(h.id)}"><span class="dot" style="background:#e8559a"></span><span>${esc(h.nom||h.adresse||'Lead')}<small>${esc(st)}${nf?' · '+nf+' pièce'+(nf>1?'s':'')+' jointe'+(nf>1?'s':''):''}${h.adresse&&h.nom?' · '+esc(h.adresse):''}</small></span></button>
   <div class="lacts">${tel?`<a class="call" href="tel:${esc(tel)}">Appeler</a>`:''}<button data-lmsg="${esc(h.id)}">Message laissé</button><button data-lrdv="${esc(h.id)}">RDV fixé</button></div>`;
 }
 function item(h){
@@ -1028,12 +1029,14 @@ function tournee(mins){
 
 /* =================== Leads agence =================== */
 let lDraft=null;
-function openLead(){lDraft={txt:'',nom:'',tel:'',adresse:'',etat:'contacter',date:'',heure:'',note:''};drawLead();$('leadM').classList.add('open')}
+function openLead(){lDraft={txt:'',nom:'',tel:'',adresse:'',etat:'contacter',date:'',heure:'',note:'',files:[]};drawLead();$('leadM').classList.add('open')}
+function closeLead(saved){if(!saved&&lDraft)for(const f of lDraft.files)store.del(f.k).catch(()=>{});$('leadM').classList.remove('open')}
 function drawLead(){
   const L2=lDraft;
   $('leadBox').innerHTML=`<h2 style="margin:0 0 4px;font-size:19px;color:#e8559a">Nouveau lead agence</h2>
-  <p class="sub">Colle le message reçu de l’agence : je remplis les champs, tu vérifies.</p>
-  <textarea id="lTxt" placeholder="Colle ici le SMS ou le mail de l’agence">${esc(L2.txt)}</textarea>
+  <p class="sub">Ajoute la photo ou le fichier du lead, et colle le texte si tu l’as : je remplis les champs, tu vérifies.</p>
+  <div class="thumbs">${L2.files.map(f=>f.t==='photo'?`<img src="${esc(cache[f.k]||'')}" alt="Lead">`:`<div class="addph" style="border-style:solid">PDF<br>${esc(f.n.slice(0,14))}</div>`).join('')}<label class="addph">+ Photo ou fichier<input type="file" accept="image/*,application/pdf" multiple id="lFile"></label></div>
+  <textarea id="lTxt" style="margin-top:8px" placeholder="Colle ici le SMS ou le mail de l’agence">${esc(L2.txt)}</textarea>
   <button class="btn ghost" id="lParse" style="width:100%;margin-top:6px">Remplir automatiquement</button>
   <div class="lab">Client</div>
   <div class="row"><input id="lNom" placeholder="Nom" value="${esc(L2.nom)}"><input id="lTel" placeholder="Téléphone" inputmode="tel" value="${esc(L2.tel)}"></div>
@@ -1063,13 +1066,23 @@ function parseLead(t){
   return out;
 }
 const LB=$('leadBox');
+LB.addEventListener('change',async e=>{
+  if(e.target.id!=='lFile')return;keepLead();const files=[...e.target.files];if(!files.length)return;
+  toast('Ajout…');
+  for(const f of files){try{
+    if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});const k=uid('f');await store.set(k,data);cache[k]=data;lDraft.files.push({t:'pdf',k,n:f.name.replace(/\.pdf$/i,'')})}
+    else{const k=uid('p');const data=await compress(f);await store.set(k,data);cache[k]=data;lDraft.files.push({t:'photo',k,n:f.name})}
+  }catch(err){toast('Un fichier n’a pas pu être ajouté')}}
+  drawLead();toast(files.length+' fichier(s) joint(s) au lead');
+});
+$('leadM').addEventListener('click',e=>{if(e.target.id==='leadM')closeLead(false)});
 LB.addEventListener('click',async e=>{
   const le=e.target.closest('[data-le]');if(le){keepLead();lDraft.etat=le.dataset.le;drawLead();return}
   const id=e.target.id;
   if(id==='lParse'){keepLead();const p=parseLead(lDraft.txt);if(!Object.keys(p).length){toast('Je n’ai rien reconnu : remplis les champs à la main');return}
     for(const k of['nom','tel','adresse','date','heure'])if(p[k])lDraft[k]=p[k];if(p.etat)lDraft.etat=p.etat;
     if(!lDraft.note)lDraft.note=lDraft.txt.slice(0,300);drawLead();toast('Champs remplis : vérifie avant d’ajouter');return}
-  if(id==='lCancel'){$('leadM').classList.remove('open');return}
+  if(id==='lCancel'){closeLead(false);return}
   if(id==='lOk'){keepLead();const L2=lDraft;
     if(!L2.adresse){toast('Indique au moins l’adresse');return}
     if(L2.etat==='rdv'&&!L2.date){toast('Indique la date du RDV');return}
@@ -1083,8 +1096,11 @@ LB.addEventListener('click',async e=>{
     Object.assign(h,{nom:L2.nom,tel:L2.tel,adresse:g.label,note:L2.note,source:'agence',lead:{etat:L2.etat,appels:L2.etat==='message'?[new Date().toISOString()]:[]}});
     if(L2.etat==='rdv'){h.statut='rdv';h.relance=L2.date;h.heure=L2.heure||''}else{h.statut='lead';h.relance=L2.etat==='message'?addDays(1):today()}
     const near0=Object.values(D.houses).find(x=>dist(x,g)<15);if(near0){h.id=near0.id;h.hist=near0.hist;h.photos=near0.photos;h.devis=near0.devis;h.pdfs=near0.pdfs;h.ventes=near0.ventes;h.bid=near0.bid;h.lat=near0.lat;h.lng=near0.lng}
+    if(near0){h.photos=[...(near0.photos||[])];h.pdfs=[...(near0.pdfs||[])]}
+    for(const f of L2.files){if(f.t==='photo')h.photos.push(f.k);else h.pdfs.push({id:f.k,name:f.n,date:today()})}
+    L2.files=[];
     closeSheet();cur=h;persist();cur=null;
-    $('leadM').classList.remove('open');haptic();
+    closeLead(true);haptic();
     toast(L2.etat==='rdv'?`RDV ajouté le ${fdateL(L2.date)}${L2.heure?' à '+L2.heure:''}`:'Lead ajouté à « À faire »');
     if(PN.classList.contains('open')&&PN.dataset.c==='todo')showTodo();
   }

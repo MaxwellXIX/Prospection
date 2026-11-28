@@ -291,6 +291,8 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
 .dbox .dt{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-bottom:8px}
 input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;display:block;width:100%;height:48px;text-align:center}
 input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:center}
+.rw{font-weight:700}.rw.late{color:#d93636}.rw.now{color:#f28c28}.rw.mute{color:var(--mute);font-weight:600}
+.tag.perdu{background:var(--soft);color:var(--mute)}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -572,7 +574,7 @@ async function drawSheet(){
       <a class="gob" href="https://earth.google.com/web/@${h.lat},${h.lng},60a,180d,35y,0h,45t,0r">Google Earth</a>
     </div>`;
   }else if(T==='devis'){
-    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>N° ${esc(dv.num)}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':dv.importe?'À présenter':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ttc)}</span></button>
+    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>N° ${esc(dv.num)}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':dv.statut==='perdu'?'Perdu':dv.importe?'À présenter':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ttc)}</span></button>
     ${dv.importe&&dv.statut!=='signe'?`<div class="lacts" style="margin-left:0">${dv.statut==='brouillon'?`<button data-dvsend="${esc(dv.id)}">Marquer envoyé</button>`:''}<button data-dvsign="${esc(dv.id)}">Marquer signé</button></div>`:''}`).join('')}
     ${h.pdfs.filter(f=>!h.devis.some(d=>d.pdfId===f.id)).map(f=>`<button class="li" data-pdf="${esc(f.id)}"><span>${esc(f.name)}<small>PDF joint le ${esc(fdateL(f.date))}</small></span><span class="r">Ouvrir</span></button>`).join('')}
     ${!h.devis.length&&!h.pdfs.length?'<p class="empty">Aucun devis pour ce client.</p>':''}</div>
@@ -973,7 +975,7 @@ function todo(){
 function fmtD(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(1).replace('.',',')+' km'}
 const showTodo=()=>{
   const all=todo();
-  const dv=all.filter(h=>h.statut==='devis');
+  const dv=Object.values(D.houses).filter(h=>h.statut==='devis'||(!['signe','refus','aucun','stop'].includes(h.statut)&&h.devis.some(d=>d.statut==='envoye'))).sort((a,b)=>(a.relance||'9999').localeCompare(b.relance||'9999'));
   const leads=Object.values(D.houses).filter(h=>h.statut==='lead').sort((a,b)=>(a.relance||'').localeCompare(b.relance||''));
   let list=all.filter(h=>!['devis','lead'].includes(h.statut));
   if(me)list.sort((a,b)=>dist(me,a)-dist(me,b));else list.sort((a,b)=>(a.relance||'').localeCompare(b.relance||''));
@@ -984,14 +986,28 @@ const showTodo=()=>{
   ${leads.length?leads.map(leadItem).join(''):'<p class="empty">Aucun lead en attente.</p>'}
   <div class="lab">Organiser ma tournée à pied${me?' depuis ma position':' depuis le centre de la carte'}</div>
   <div class="acts" style="margin-top:0"><button class="btn ghost wide" data-tour="60">1 h</button><button class="btn ghost wide" data-tour="120">2 h</button><button class="btn ghost wide" data-tour="180">3 h</button></div>
-  <div class="lab">Devis à relancer</div>
-  ${dv.length?dv.map(item).join(''):'<p class="empty">Aucun devis à relancer aujourd’hui.</p>'}
+  <div class="lab">Relances de devis${dv.length?' · '+dv.length+' en attente':''}</div>
+  ${dv.length?dv.map(devisItem).join(''):'<p class="empty">Aucun devis en attente de réponse.</p>'}
   <div class="lab">Portes à faire ou à refaire${me?' · les plus proches d’abord':''}</div>
   ${list.length?list.map(item).join(''):'<p class="empty">Rien en attente.</p>'}
   <div class="lab">Prochains RDV</div>
   ${up.length?up.map(item).join(''):'<p class="empty">Aucun RDV à venir.</p>'}
   <div class="acts"><button class="btn ghost" data-close>Fermer</button></div>`);
 };
+function devisItem(h){
+  const d=[...h.devis].filter(x=>x.statut==='envoye').sort((a,b)=>(b.envoyeLe||b.date||'').localeCompare(a.envoyeLe||a.date||''))[0]||h.devis.at(-1);
+  const t=today(),sent=d?.envoyeLe||d?.date||'';const ds=sent?Math.round((new Date(t)-new Date(sent))/864e5):null;
+  const n=(h.devRel||[]).length;
+  let when='',cls='';
+  if(!h.relance){when='Pas de relance prévue';cls='mute'}
+  else if(h.relance<t){const k=Math.round((new Date(t)-new Date(h.relance))/864e5);when=`En retard de ${k} j`;cls='late'}
+  else if(h.relance===t){when='À relancer aujourd’hui';cls='now'}
+  else when='Relance prévue le '+fdate(h.relance);
+  const tel=String(h.tel||'').replace(/\s/g,'');
+  const body=`Bonjour${h.nom?' '+h.nom:''}, je reviens vers vous au sujet du devis n° ${d?.num||''}${d?.objet?' ('+d.objet.split(/[–-]/)[0].trim().toLowerCase()+')':''}. Avez-vous pu en prendre connaissance ? Je reste disponible pour en parler ou l’ajuster. ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}`;
+  return `<button class="item" data-id="${esc(h.id)}"><span class="dot" style="background:#0fa3a3"></span><span>${esc(h.nom||h.adresse||'Client')}<small><b class="rw ${cls}">${esc(when)}</b> · devis ${esc(d?.num||'')}${d?' · '+eur(devisTotal(d).ht)+' HT':''}${ds!=null?' · envoyé il y a '+ds+' j':''}${n?' · '+n+' relance'+(n>1?'s':'')+' faite'+(n>1?'s':''):''}</small></span></button>
+  <div class="lacts">${tel?`<a class="call" href="tel:${esc(tel)}">Appeler</a><a href="${smsLink(tel,body)}">SMS</a>`:''}<button data-drel="${esc(h.id)}">Relancé ✓</button><button data-dsig="${esc(h.id)}">Signé</button><button data-dlost="${esc(h.id)}">Perdu</button></div>`;
+}
 function leadItem(h){
   const n=(h.lead?.appels||[]).length,tel=String(h.tel||'').replace(/\s/g,'');
   const st=h.lead?.etat==='message'?`${n} appel${n>1?'s':''} · message laissé${h.relance?' · rappeler le '+fdate(h.relance):''}`:'À contacter';
@@ -1016,6 +1032,12 @@ PN.addEventListener('click',e=>{
    if(i==='rSave'){keepRemu();D.settings.remu.cats=D.settings.remu.cats.filter(c=>c.n);save();toast('Rémunération enregistrée');showGains();return}}
   const dh=e.target.closest('[data-dvh]');
   if(dh){const[hid,did]=dh.dataset.dvh.split('|');const h=D.houses[hid];const d0=h.devis.find(x=>x.id===did);if(d0&&d0.importe&&d0.pdfId){openPdf(d0.pdfId);return}closePanel();map.setView([h.lat,h.lng],19);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});openDevis(did)},300);return}
+  const dr=e.target.closest('[data-drel]');
+  if(dr){const h=D.houses[dr.dataset.drel];h.devRel=h.devRel||[];h.devRel.push(today());const n=h.devRel.length;const gap=n===1?4:n===2?7:14;h.relance=addDays(gap);if(h.statut!=='devis')h.statut='devis';save();render();haptic();toast(`Relance n°${n} notée · prochaine le ${fdate(h.relance)}${n>=3?' · pense à classer « Perdu » si pas de retour':''}`);showTodo();return}
+  const dsg=e.target.closest('[data-dsig]');
+  if(dsg){const hid=dsg.dataset.dsig;const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});const d0=[...cur.devis].reverse().find(x=>x.statut==='envoye')||cur.devis.at(-1);if(d0){d0.statut='signe';d0.signeLe=today()}cur.statut='signe';cur.relance='';persist();await redraw();openVente(d0?{prefill:{devisId:d0.id,date:today(),lignes:d0.importe?[{cat:guessCat(d0.objet||d0.lignes[0]?.d),ht:devisTotal(d0).ht}]:Object.entries(d0.lignes.reduce((g,l)=>{const c=guessCat(l.d);g[c]=(g[c]||0)+(+l.q||0)*(+l.p||0);return g},{})).map(([cat,ht])=>({cat,ht}))}}:{})},300);return}
+  const dl=e.target.closest('[data-dlost]');
+  if(dl){if(!dl.dataset.ok){dl.dataset.ok=1;dl.textContent='Confirmer ?';return}const h=D.houses[dl.dataset.dlost];h.statut='aucun';h.relance='';h.hist.push({d:today(),s:'aucun',h:new Date().getHours(),w:new Date().getDay()});for(const d of h.devis)if(d.statut==='envoye')d.statut='perdu';save();render();toast('Devis classé perdu');showTodo();return}
   const lm=e.target.closest('[data-lmsg]');
   if(lm){const h=D.houses[lm.dataset.lmsg];h.lead=h.lead||{appels:[]};h.lead.appels.push(new Date().toISOString());h.lead.etat='message';h.relance=addDays(1);save();render();haptic();toast(`Appel n°${h.lead.appels.length} noté · rappel programmé demain`);showTodo();return}
   const lr=e.target.closest('[data-lrdv]');
@@ -1050,7 +1072,7 @@ function showDevisList(f){
   <div class="acts" style="margin-top:4px"><button class="btn wide" id="bImpDv" style="background:#0fa3a3">+ Importer un devis PDF</button></div>
   <div class="kpis"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
   <div class="dchips">${[['tous','Tous'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
-  <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>N° ${esc(d.num)} · ${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ttc)}</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
+  <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>N° ${esc(d.num)} · ${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':d.statut==='perdu'?'Perdu':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ttc)}</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
   setTab('devis');
 }
 

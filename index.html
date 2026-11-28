@@ -222,6 +222,16 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
 .dchips button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:7px 12px;font:600 13px Inter,sans-serif}
 .dchips button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
 @media (min-width:700px){.sheet{width:auto;bottom:0;max-height:none;border-radius:24px 24px 0 0}.sheet.peek{max-height:min(50vh,430px)}.sheet.open{max-height:92vh}.panel{bottom:calc(var(--tabh) + env(safe-area-inset-bottom))}.panel.open{max-height:calc(100vh - var(--tabh) - 80px)}}
+.modal{position:fixed;inset:0;z-index:2600;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;padding:12px}
+.modal.open{display:flex}
+.modal .box{background:var(--card);color:var(--ink);border-radius:22px;padding:16px;width:min(560px,100%);max-height:88vh;overflow-y:auto;margin-bottom:env(safe-area-inset-bottom)}
+.vl{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto;gap:6px;align-items:center;margin-bottom:6px}
+.vl .x{border:0;background:none;color:#b42318;font:700 18px Inter,sans-serif;width:32px}
+.tag.annule{background:#fde8e8;color:#b42318}
+.tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+.mnav{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
+.mnav b{flex:1;text-align:center;font-size:17px;text-transform:capitalize}
+.mnav button{width:44px;height:44px;border-radius:12px;border:0;background:var(--soft);color:var(--ink);font:700 18px Inter,sans-serif}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -252,6 +262,7 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
   <button data-t="carte" class="on"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>Carte</button>
   <button data-t="todo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>À faire<b id="nTodo"></b></button>
   <button data-t="devis"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5Z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg>Devis</button>
+  <button data-t="gains"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 6.5A7 7 0 1 0 17.5 17.5"/><path d="M4 10h9M4 14h9"/></svg>Gains</button>
   <button data-t="stats"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-6"/></svg>Stats</button>
   <button data-t="menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>Menu</button>
 </nav>
@@ -262,6 +273,7 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
 <div class="full" id="doc"></div>
 <div class="full" id="photoFull"></div>
 <div id="sigPad"><div class="box"><b>Signature du client</b><p class="sub">Le client signe avec le doigt dans le cadre.</p><canvas id="sigCv"></canvas><div class="acts"><button class="btn ghost" id="sigClear">Effacer</button><button class="btn ghost" id="sigCancel">Annuler</button><button class="btn ok" id="sigOk">Valider la signature</button></div></div></div>
+<div class="modal" id="venteM"><div class="box" id="venteBox"></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="fImport" accept="application/json,.json" hidden>
 <label class="hap" aria-hidden="true"><input type="checkbox" switch id="hapSw"></label>
@@ -287,6 +299,7 @@ const DEF_SETTINGS={
   societe:"Eco Trait'Toit",forme:'SAS',agence:'Agence de Concarneau',adresse:'',siret:'',tva:'',rcs:'',
   decennale:'',zone:'',mediateur:'',mailSociete:'',
   nom:'',prenom:'',tel:'',mail:'',validite:30,avis:'',
+  remu:{fixe:0,net:78,cats:[{n:'Hydrofuge pur',t:9},{n:'Résine hydrofuge',t:5},{n:'Ravalement imper / RPE',t:7},{n:'Ravalement déco',t:4},{n:'Gouttières',t:3},{n:'Couverture',t:3}]},
   scripts:{
     'Toiture / démoussage':{a:"Bonjour ! Je passe dans le quartier pour les toitures. La vôtre commence à verdir côté nord : je vous fais un diagnostic gratuit en 10 minutes pour savoir où vous en êtes ?",o:"« Pas le moment » → le diagnostic est gratuit, c’est juste pour savoir dans combien de temps il faudra intervenir.\n« Trop cher » → un démoussage maintenant coûte bien moins cher que des tuiles à remplacer dans quelques années."},
     'Hydrofuge':{a:"Une fois la toiture propre, l’hydrofuge la protège plusieurs années. Je regarde si la vôtre en a encore ?",o:"« Ça sert à rien » → sans protection, la mousse revient en 2 ou 3 ans et l’eau s’infiltre dans les tuiles poreuses."},
@@ -328,8 +341,9 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let D={houses:{},view:null,settings:null,seq:0};
 try{const raw=localStorage.getItem(KEY);if(raw)D=Object.assign(D,JSON.parse(raw))}catch(e){}
 D.settings=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS)),D.settings||{});
+D.settings.remu=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS.remu)),D.settings.remu||{});
 D.settings.scripts=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS.scripts)),D.settings.scripts||{});
-for(const h of Object.values(D.houses)){h.besoins=h.besoins||[];h.hist=h.hist||[];h.photos=h.photos||[];h.devis=h.devis||[];h.pdfs=h.pdfs||[]}
+for(const h of Object.values(D.houses)){h.ventes=h.ventes||[];h.besoins=h.besoins||[];h.hist=h.hist||[];h.photos=h.photos||[];h.devis=h.devis||[];h.pdfs=h.pdfs||[]}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('Impossible d’enregistrer sur ce téléphone (stockage plein ou bloqué).')}};
 let hidden=new Set();
 let me=null,follow=false,alerted={};
@@ -426,7 +440,7 @@ $('legend').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const k=b
 /* =================== Fiche maison =================== */
 let cur=null,newBlobs=[];
 const PN=$('panel');
-function blank(latlng,bid){return{id:uid('h'),lat:latlng.lat,lng:latlng.lng,bid:bid||null,statut:'',besoins:[],nom:'',tel:'',email:'',note:'',relance:'',heure:'',adresse:'',hist:[],photos:[],devis:[],pdfs:[],isNew:true}}
+function blank(latlng,bid){return{ventes:[],id:uid('h'),lat:latlng.lat,lng:latlng.lng,bid:bid||null,statut:'',besoins:[],nom:'',tel:'',email:'',note:'',relance:'',heure:'',adresse:'',hist:[],photos:[],devis:[],pdfs:[],isNew:true}}
 let sheetTab='visite';
 function setMode(m){SH.classList.toggle('peek',m==='peek');SH.classList.toggle('open',m==='full');$('veil').classList.toggle('show',m==='full'||PN.classList.contains('open'));if(m==='full'&&cur&&!cur.isNew){}}
 async function openHouse(id,latlng,bid,opts={}){
@@ -459,7 +473,8 @@ async function drawSheet(){
   const lines=h.besoins.filter(b=>sc[b]&&(sc[b].a||sc[b].o)).map(b=>`<p><b>${esc(b)}</b><br>${esc(sc[b].a)}</p>${sc[b].o?`<p class="sub" style="white-space:pre-line">${esc(sc[b].o)}</p>`:''}`);
   if(ch)lines.unshift(`<p><b>Effet chantier</b><br>« Nous refaisons la maison de vos voisins au ${esc((ch.h.adresse||'').split(',')[0])}. Tant qu’on est dans le secteur, je peux regarder la vôtre ? »</p>`);
   const avis=h.statut==='signe'&&h.tel?(D.settings.avis?`<a class="btn ghost wide gob" style="min-height:50px" href="${smsLink(h.tel,`Bonjour${h.nom?' M. / Mme '+h.nom:''}, merci pour votre confiance ! Si vous êtes satisfait, un petit avis nous aiderait beaucoup : ${D.settings.avis} — ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}`)}">Demander un avis Google</a>`:'<p class="sub">Ajoute ton lien d’avis Google dans Menu → Entreprise et tarifs pour le demander en un geste.</p>'):'';
-  const sub=h.isNew?'Nouvelle maison · touche un statut pour l’enregistrer':`${esc(SMAP[h.statut]?.l||'')} · dernier passage ${esc(fdate(h.hist.at(-1)?.d)||'—')}`;
+  const vht=(h.ventes||[]).filter(v=>!v.annule).reduce((a,v)=>a+venteHT(v),0);
+  const sub=h.isNew?'Nouvelle maison · touche un statut pour l’enregistrer':`${esc(SMAP[h.statut]?.l||'')}${vht?' · '+eur(vht)+' HT':''} · dernier passage ${esc(fdate(h.hist.at(-1)?.d)||'—')}`;
   let body='';
   if(T==='visite'){
     const thumbs=await Promise.all(h.photos.map(async k=>`<img src="${esc(await blob(k)||'')}" data-ph="${esc(k)}" alt="Photo">`));
@@ -494,7 +509,9 @@ async function drawSheet(){
     <div class="acts"><button class="btn wide" id="bNewDv">Nouveau devis</button><label class="btn ghost wide" style="display:grid;place-items:center">Joindre un PDF<input type="file" accept="application/pdf" id="iPdf" hidden></label></div>
     ${h.statut==='signe'?'<div class="acts"><button class="btn ghost wide" id="bVois">Voisins à prospecter (effet chantier)</button></div>':''}`;
   }else{
-    body=`${h.hist.length?`<ul class="hist" style="margin-top:10px">${h.hist.slice().reverse().map(x=>`<li>${esc(fdateL(x.d))}${x.h!=null?' · '+x.h+' h':''} · ${esc(SMAP[x.s]?.l||x.s)}</li>`).join('')}</ul>`:'<p class="empty">Pas encore d’historique.</p>'}
+    const vs=h.ventes||[];
+    body=`${vs.length||h.statut==='signe'?`<div class="lab">Ventes</div><div class="list">${vs.map(v=>`<button class="li" data-vedit="${esc(v.id)}"><span>${esc(fdateL(v.date))}<small>${esc(v.lignes.map(l=>l.cat).join(', '))} · commission ${eur(venteComm(v))}</small></span>${v.annule?'<span class="tag annule">Annulée</span>':''}<span class="r">${eur(venteHT(v))} HT</span></button>`).join('')}</div><div class="acts"><button class="btn ghost wide" id="bVenteAdd">+ Ajouter une vente</button></div><div class="lab">Historique</div>`:''}
+    ${h.hist.length?`<ul class="hist" style="margin-top:10px">${h.hist.slice().reverse().map(x=>`<li>${esc(fdateL(x.d))}${x.h!=null?' · '+x.h+' h':''} · ${esc(SMAP[x.s]?.l||x.s)}</li>`).join('')}</ul>`:'<p class="empty">Pas encore d’historique.</p>'}
     ${h.isNew?'':'<div class="acts"><button class="btn del" id="bDel">Supprimer cette maison</button></div>'}`;
   }
   SH.innerHTML=`<div class="shead" id="shead"><div class="grab"></div>
@@ -515,7 +532,9 @@ SH.addEventListener('click',async e=>{
     if(cur.statut==='futur'&&!cur.relance)cur.relance=addDays(90);
     if(cur.statut==='devis')cur.relance=addDays(3);
     if(cur.statut==='signe')cur.relance='';
-    persist();haptic();toast('Enregistré : '+esc(SMAP[cur.statut].l));await redraw();return}
+    persist();haptic();toast('Enregistré : '+esc(SMAP[cur.statut].l));await redraw();
+    if(cur.statut==='signe'&&!cur.ventes.some(v=>!v.annule))openVente({});
+    return}
   const tb=e.target.closest('[data-tab]');
   if(tb){keepInputs();sheetTab=tb.dataset.tab;await redraw();if(!SH.classList.contains('open'))setMode('full');const t=SH.querySelector('.stabs');if(t&&SH.scrollTop>t.offsetTop)SH.scrollTop=t.offsetTop-6;return}
   const nd=e.target.closest('.need');
@@ -535,6 +554,8 @@ SH.addEventListener('click',async e=>{
   if(id==='bCal'){keepInputs();addToCalendar(cur)}
   if(id==='bNewDv'){keepInputs();openDevis(null)}
   if(id==='bVois'){showVoisins(cur)}
+  if(id==='bVenteAdd'){openVente({})}
+  const ve=e.target.closest('[data-vedit]');if(ve){openVente({vid:ve.dataset.vedit})}
 });
 SH.addEventListener('change',async e=>{
   if(['iNom','iTel','iMail','iRel','iHeure','iNote'].includes(e.target.id)){keepInputs();autosave();return}
@@ -809,6 +830,8 @@ $('sigOk').onclick=async()=>{
   dvCur.signature=cv.toDataURL('image/png');dvCur.signeLe=today();dvCur.statut='signe';
   saveDevis();cur.statut='signe';cur.relance='';persist();
   $('sigPad').classList.remove('open');await showDoc();await redrawDv();
+  {const ex=cur.ventes.find(v=>v.devisId===dvCur.id);const g={};for(const l of dvCur.lignes){const c=guessCat(l.d);g[c]=(g[c]||0)+(+l.q||0)*(+l.p||0)}
+   openVente({vid:ex?.id,prefill:{devisId:dvCur.id,date:dvCur.signeLe,lignes:Object.entries(g).map(([cat,ht])=>({cat,ht:Math.round(ht*100)/100}))}})}
   toast('Devis signé. Pense à remettre un exemplaire au client (PDF / Imprimer).');
 };
 
@@ -886,6 +909,14 @@ function item(h){
 }
 PN.addEventListener('click',e=>{
   const df=e.target.closest('[data-df]');if(df){showDevisList(df.dataset.df);return}
+  const gm=e.target.closest('[data-gm]');if(gm){const[y,m]=gMonth.split('-').map(Number);const d=new Date(y,m-1+(+gm.dataset.gm),1);gMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;showGains();return}
+  const vr=e.target.closest('[data-vrow]');if(vr){const h=D.houses[vr.dataset.vrow];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(h.id,null,null,{tab:'hist',full:true}),300);return}
+  const rd=e.target.closest('[data-rdel]');if(rd){keepRemu();D.settings.remu.cats.splice(+rd.dataset.rdel,1);showRemu();return}
+  {const i=e.target.id;
+   if(i==='bRemu'){showRemu();return}
+   if(i==='rAdd'){keepRemu();D.settings.remu.cats.push({n:'',t:0});showRemu();return}
+   if(i==='rBack'){showGains();return}
+   if(i==='rSave'){keepRemu();D.settings.remu.cats=D.settings.remu.cats.filter(c=>c.n);save();toast('Rémunération enregistrée');showGains();return}}
   const dh=e.target.closest('[data-dvh]');
   if(dh){const[hid,did]=dh.dataset.dvh.split('|');const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],19);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});openDevis(did)},300);return}
   const it=e.target.closest('.item');
@@ -907,7 +938,7 @@ function closePanel(){PN.classList.remove('open');PN.style.zIndex='';if(!cur||!S
 function setTab(t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;
   if(t==='carte'){closeSheet();closePanel();return}
-  ({todo:showTodo,devis:()=>showDevisList('tous'),stats:showStats,menu:showMenu})[t]();setTab(t)};
+  ({todo:showTodo,devis:()=>showDevisList('tous'),gains:showGains,stats:showStats,menu:showMenu})[t]();setTab(t)};
 function showDevisList(f){
   const all=Object.values(D.houses).flatMap(h=>h.devis.map(d=>({h,d}))).sort((a,b)=>(b.d.date||'').localeCompare(a.d.date||''));
   const list=all.filter(x=>f==='tous'||x.d.statut===f);
@@ -939,6 +970,108 @@ function tournee(mins){
   <p class="sub">Environ ${Math.round(time)} min · ${fmtD(walk)} à pied · 5 min par porte. Le parcours est tracé sur la carte.</p>
   ${route.map((h,i)=>item(h).replace('<span class="dot"',`<span class="num" style="flex:none">${i+1}</span><span class="dot"`)).join('')}
   <div class="acts"><button class="btn" data-close>Voir sur la carte</button><button class="btn ghost" id="tourClear">Effacer le tracé</button></div>`);
+}
+
+/* =================== Ventes & commissions =================== */
+const cats=()=>D.settings.remu.cats;
+const catRate=n=>(cats().find(c=>c.n===n)||{t:0}).t;
+const venteHT=v=>v.lignes.reduce((a,l)=>a+(+l.ht||0),0);
+const venteComm=v=>v.lignes.reduce((a,l)=>a+(+l.ht||0)*(+l.t||0)/100,0);
+function guessCat(d){
+  const t=(d||'').toLowerCase(),has=n=>cats().some(c=>c.n===n)?n:null;
+  return (t.includes('résine')||t.includes('resine'))&&has('Résine hydrofuge')||t.includes('hydro')&&has('Hydrofuge pur')
+    ||t.includes('ravalement')&&/d[ée]co/.test(t)&&has('Ravalement déco')||/ravalement|rpe|imper/.test(t)&&has('Ravalement imper / RPE')
+    ||/goutti|descente|zinguerie/.test(t)&&has('Gouttières')||/couverture|toiture|tuile|ardoise|velux|démoussage|faîtage/.test(t)&&has('Couverture')
+    ||cats()[0]?.n||'';
+}
+let vDraft=null;
+function openVente({vid,prefill}){
+  const ex=vid?cur.ventes.find(v=>v.id===vid):null;
+  vDraft=ex?JSON.parse(JSON.stringify(ex)):{id:uid('v'),date:today(),annule:false,lignes:[{cat:cats()[0]?.n||'',ht:0}]};
+  if(prefill){Object.assign(vDraft,{devisId:prefill.devisId,date:prefill.date||vDraft.date});if(prefill.lignes?.length)vDraft.lignes=prefill.lignes}
+  vDraft._edit=!!ex;drawVente();$('venteM').classList.add('open');
+}
+function drawVente(){
+  const v=vDraft;
+  v.lignes.forEach(l=>l.t=catRate(l.cat));
+  $('venteBox').innerHTML=`<h2 style="margin:0 0 4px;font-size:19px">${v._edit?'Modifier la vente':'Vente signée'}</h2>
+  <p class="sub">${esc(cur.nom||cur.adresse||'')} · choisis la ou les prestations et leur montant HT.</p>
+  ${v.lignes.map((l,i)=>`<div class="vl" data-i="${i}"><select data-vf="cat">${cats().map(c=>`<option${c.n===l.cat?' selected':''}>${esc(c.n)}</option>`).join('')}</select><input data-vf="ht" type="number" inputmode="decimal" step="any" placeholder="Montant HT" value="${l.ht||''}"><button class="x" data-vdel="${i}" aria-label="Retirer">×</button></div>`).join('')}
+  <button class="btn ghost" id="vAdd" style="width:100%">+ Ajouter une prestation</button>
+  <div class="lab">Date de signature</div><input type="date" id="vDate" value="${esc(v.date)}">
+  <div class="totals" id="vTot"></div>
+  ${v._edit?`<label class="chk"><input type="checkbox" id="vAnn"${v.annule?' checked':''}><span>Vente annulée (rétractation) : ne plus la compter</span></label>`:''}
+  <div class="acts"><button class="btn ghost" id="vLater">${v._edit?'Annuler':'Plus tard'}</button><button class="btn ok wide" id="vOk">Enregistrer</button></div>
+  ${v._edit?'<div class="acts"><button class="btn del" id="vDelAll">Supprimer cette vente</button></div>':''}`;
+  vTotals();
+}
+function keepVente(){
+  $('venteBox').querySelectorAll('.vl').forEach(el=>{const l=vDraft.lignes[+el.dataset.i];l.cat=el.querySelector('[data-vf="cat"]').value;l.ht=parseFloat(String(el.querySelector('[data-vf="ht"]').value).replace(',','.'))||0;l.t=catRate(l.cat)});
+  vDraft.date=$('vDate').value||today();if($('vAnn'))vDraft.annule=$('vAnn').checked;
+}
+function vTotals(){$('vTot').innerHTML=`<div><span>Total HT</span><span>${eur(venteHT(vDraft))}</span></div><div class="big"><span>Ta commission</span><span>${eur(venteComm(vDraft))}</span></div>${vDraft.lignes.map(l=>`<div class="sub" style="margin:2px 0"><span>${esc(l.cat)} · ${String(l.t).replace('.',',')} %</span><span>${eur((+l.ht||0)*l.t/100)}</span></div>`).join('')}`}
+const VB=$('venteBox');
+VB.addEventListener('input',()=>{keepVente();vTotals()});
+VB.addEventListener('change',e=>{if(e.target.dataset.vf==='cat'){keepVente();vTotals()}});
+VB.addEventListener('click',async e=>{
+  const d=e.target.closest('[data-vdel]');if(d){keepVente();vDraft.lignes.splice(+d.dataset.vdel,1);if(!vDraft.lignes.length)vDraft.lignes.push({cat:cats()[0]?.n||'',ht:0});drawVente();return}
+  const id=e.target.id;
+  if(id==='vAdd'){keepVente();vDraft.lignes.push({cat:cats()[0]?.n||'',ht:0});drawVente()}
+  if(id==='vLater'){$('venteM').classList.remove('open')}
+  if(id==='vOk'){keepVente();if(!venteHT(vDraft)){toast('Indique au moins un montant HT');return}
+    const v=JSON.parse(JSON.stringify(vDraft));delete v._edit;v.lignes=v.lignes.filter(l=>+l.ht);
+    const i=cur.ventes.findIndex(x=>x.id===v.id);if(i>=0)cur.ventes[i]=v;else cur.ventes.push(v);
+    if(cur.statut!=='signe')cur.statut='signe';
+    persist();$('venteM').classList.remove('open');await redraw();haptic();toast(`Vente enregistrée : ${eur(venteHT(v))} HT · commission ${eur(venteComm(v))}`)}
+  if(id==='vDelAll'){if(!e.target.dataset.ok){e.target.dataset.ok=1;e.target.textContent='Confirmer ?';return}
+    cur.ventes=cur.ventes.filter(x=>x.id!==vDraft.id);persist();$('venteM').classList.remove('open');await redraw();toast('Vente supprimée')}
+});
+$('venteM').addEventListener('click',e=>{if(e.target.id==='venteM')$('venteM').classList.remove('open')});
+
+let gMonth=today().slice(0,7);
+const ventesAll=()=>Object.values(D.houses).flatMap(h=>(h.ventes||[]).map(v=>({h,v})));
+const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+function showGains(){
+  const R=D.settings.remu;
+  const all=ventesAll();
+  const mv=all.filter(x=>x.v.date&&x.v.date.startsWith(gMonth)).sort((a,b)=>b.v.date.localeCompare(a.v.date));
+  const ok=mv.filter(x=>!x.v.annule);
+  const ca=ok.reduce((a,x)=>a+venteHT(x.v),0),com=ok.reduce((a,x)=>a+venteComm(x.v),0);
+  const brut=(+R.fixe||0)+com,net=brut*(+R.net||0)/100;
+  const byCat={};for(const x of ok)for(const l of x.v.lignes){byCat[l.cat]=byCat[l.cat]||{ca:0,c:0,t:l.t};byCat[l.cat].ca+=+l.ht||0;byCat[l.cat].c+=(+l.ht||0)*(+l.t||0)/100}
+  const y=gMonth.slice(0,4);const months=[...Array(12)].map((_,i)=>{const k=`${y}-${String(i+1).padStart(2,'0')}`;const o=all.filter(x=>!x.v.annule&&x.v.date?.startsWith(k));return{k,ca:o.reduce((a,x)=>a+venteHT(x.v),0),c:o.reduce((a,x)=>a+venteComm(x.v),0)}});
+  const yca=months.reduce((a,m)=>a+m.ca,0),yc=months.reduce((a,m)=>a+m.c,0),mx=Math.max(1,...months.map(m=>m.ca));
+  const nbm=months.filter(m=>m.ca>0).length||1;
+  const [yy,mm]=gMonth.split('-');
+  const e0=n=>eur(n).replace(',00','');
+  openPanel(`<div class="grab"></div><h2>Gains</h2>
+  <div class="mnav"><button data-gm="-1" aria-label="Mois précédent">‹</button><b>${MOIS[+mm-1]} ${yy}</b><button data-gm="1" aria-label="Mois suivant">›</button></div>
+  <div class="kpis"><div class="kpi"><b>${e0(ca)}</b><span>CA HT signé</span></div><div class="kpi"><b>${e0(com)}</b><span>commissions</span></div><div class="kpi"><b>${e0(net)}</b><span>net estimé${R.fixe?' (fixe compris)':''}</span></div></div>
+  <p class="sub" style="margin-top:8px">Brut estimé : ${eur(brut)}${R.fixe?` (fixe ${eur(R.fixe)} + commissions)`:''} · net ≈ ${R.net} % du brut. Estimation indicative, ta fiche de paie fait foi.</p>
+  <div class="lab">Par prestation</div>
+  ${Object.keys(byCat).length?`<div class="list">${Object.entries(byCat).sort((a,b)=>b[1].c-a[1].c).map(([k,o])=>`<div class="li"><span>${esc(k)}<small>${String(o.t).replace('.',',')} % sur ${eur(o.ca)} HT</small></span><span class="r">${eur(o.c)}</span></div>`).join('')}</div>`:'<p class="empty">Aucune vente ce mois-ci.</p>'}
+  <div class="lab">Ventes du mois</div>
+  ${mv.length?`<div class="list">${mv.map(({h,v})=>`<button class="li" data-vrow="${esc(h.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${esc(fdateL(v.date))} · ${esc(v.lignes.map(l=>l.cat).join(', '))}</small></span>${v.annule?'<span class="tag annule">Annulée</span>':''}<span class="r">${eur(venteHT(v))}</span></button>`).join('')}</div>`:'<p class="empty">Passe une maison en « Signé » pour enregistrer une vente.</p>'}
+  <div class="lab">Année ${yy} · CA ${e0(yca)} · commissions ${e0(yc)} · moyenne ${e0(yc/nbm)} / mois actif</div>
+  <div class="bars">${months.map((m,i)=>`<div class="r"><span>${MOIS[i].slice(0,4)}.${m.k===gMonth?' ◂':''}</span><span class="t"><i style="width:${m.ca/mx*100}%;background:#7b3fe4"></i></span><span class="n" style="width:auto">${m.c?e0(m.c):''}</span></div>`).join('')}</div>
+  <div class="acts"><button class="btn ghost wide" id="bRemu">Mes taux de commission et mon fixe</button></div>`);
+  setTab('gains');
+}
+function showRemu(){
+  const R=D.settings.remu;
+  openPanel(`<div class="grab"></div><h2>Ma rémunération</h2>
+  <p class="sub">Un taux par type de prestation. Le taux est figé sur chaque vente au moment où tu l’enregistres.</p>
+  ${R.cats.map((c,i)=>`<div class="vl" data-ri="${i}"><input data-rc="n" value="${esc(c.n)}" placeholder="Prestation"><input data-rc="t" type="number" step="any" inputmode="decimal" value="${esc(c.t)}" aria-label="Taux en %"><button class="x" data-rdel="${i}" aria-label="Retirer">×</button></div>`).join('')}
+  <button class="btn ghost" id="rAdd" style="width:100%">+ Ajouter une prestation</button>
+  <div class="lab">Fixe mensuel brut (€)</div><input id="rFixe" type="number" inputmode="decimal" step="any" value="${esc(R.fixe||'')}" placeholder="0 si pas de fixe">
+  <div class="lab">Net estimé (% du brut)</div><input id="rNet" type="number" inputmode="decimal" step="any" value="${esc(R.net)}">
+  <div class="acts"><button class="btn ghost" id="rBack">Retour</button><button class="btn wide" id="rSave">Enregistrer</button></div>`);
+  setTab('gains');
+}
+function keepRemu(){
+  const R=D.settings.remu;
+  PN.querySelectorAll('[data-ri]').forEach(el=>{const c=R.cats[+el.dataset.ri];c.n=el.querySelector('[data-rc="n"]').value.trim();c.t=parseFloat(String(el.querySelector('[data-rc="t"]').value).replace(',','.'))||0});
+  R.fixe=parseFloat(String($('rFixe').value).replace(',','.'))||0;R.net=parseFloat(String($('rNet').value).replace(',','.'))||0;
 }
 
 /* =================== Réglages entreprise & tarifs =================== */
@@ -1035,7 +1168,7 @@ $('fImport').onchange=async e=>{
   try{
     const data=JSON.parse(await f.text());
     const houses=data.version?data.houses:data;let n=0;
-    for(const [k,v] of Object.entries(houses||{})){if(v&&typeof v.lat==='number'&&typeof v.lng==='number'&&SMAP[v.statut]){v.besoins=v.besoins||[];v.hist=v.hist||[];v.photos=v.photos||[];v.devis=v.devis||[];v.pdfs=v.pdfs||[];D.houses[k]=v;n++}}
+    for(const [k,v] of Object.entries(houses||{})){if(v&&typeof v.lat==='number'&&typeof v.lng==='number'&&SMAP[v.statut]){v.ventes=v.ventes||[];v.besoins=v.besoins||[];v.hist=v.hist||[];v.photos=v.photos||[];v.devis=v.devis||[];v.pdfs=v.pdfs||[];D.houses[k]=v;n++}}
     if(data.version){if(data.settings)D.settings=Object.assign(D.settings,data.settings);D.seq=Math.max(D.seq||0,data.seq||0);for(const [k,v] of Object.entries(data.blobs||{})){await store.set(k,v);cache[k]=v}}
     save();render();closePanel();toast(n+' maisons importées');
   }catch(err){toast('Fichier illisible')}

@@ -327,6 +327,8 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
 <div class="full" id="doc"></div>
 <div class="full" id="photoFull"></div>
 <div id="sigPad"><div class="box"><b>Signature du client</b><p class="sub">Le client signe avec le doigt dans le cadre.</p><canvas id="sigCv"></canvas><div class="acts"><button class="btn ghost" id="sigClear">Effacer</button><button class="btn ghost" id="sigCancel">Annuler</button><button class="btn ok" id="sigOk">Valider la signature</button></div></div></div>
+<div class="modal" id="importM"><div class="box" id="importBox"></div></div>
+<input type="file" id="fDevis" accept="application/pdf,.pdf" hidden>
 <div class="modal" id="leadM"><div class="box" id="leadBox"></div></div>
 <div class="modal" id="venteM"><div class="box" id="venteBox"></div></div>
 <div class="toast" id="toast"></div>
@@ -560,8 +562,9 @@ async function drawSheet(){
       <a class="gob" href="https://earth.google.com/web/@${h.lat},${h.lng},60a,180d,35y,0h,45t,0r">Google Earth</a>
     </div>`;
   }else if(T==='devis'){
-    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>N° ${esc(dv.num)}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ttc)}</span></button>`).join('')}
-    ${h.pdfs.map(f=>`<button class="li" data-pdf="${esc(f.id)}"><span>${esc(f.name)}<small>PDF joint le ${esc(fdateL(f.date))}</small></span><span class="r">Ouvrir</span></button>`).join('')}
+    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>N° ${esc(dv.num)}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':dv.importe?'À présenter':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ttc)}</span></button>
+    ${dv.importe&&dv.statut!=='signe'?`<div class="lacts" style="margin-left:0">${dv.statut==='brouillon'?`<button data-dvsend="${esc(dv.id)}">Marquer envoyé</button>`:''}<button data-dvsign="${esc(dv.id)}">Marquer signé</button></div>`:''}`).join('')}
+    ${h.pdfs.filter(f=>!h.devis.some(d=>d.pdfId===f.id)).map(f=>`<button class="li" data-pdf="${esc(f.id)}"><span>${esc(f.name)}<small>PDF joint le ${esc(fdateL(f.date))}</small></span><span class="r">Ouvrir</span></button>`).join('')}
     ${!h.devis.length&&!h.pdfs.length?'<p class="empty">Aucun devis pour ce client.</p>':''}</div>
     <div class="acts"><button class="btn wide" id="bNewDv">Nouveau devis</button><label class="btn ghost wide" style="display:grid;place-items:center">Joindre un PDF<input type="file" accept="application/pdf" id="iPdf" hidden></label></div>
     ${h.statut==='signe'?'<div class="acts"><button class="btn ghost wide" id="bVois">Voisins à prospecter (effet chantier)</button></div>':''}`;
@@ -602,7 +605,11 @@ SH.addEventListener('click',async e=>{
   const ph=e.target.closest('[data-ph]');
   if(ph){showPhoto(ph.dataset.ph);return}
   const dv=e.target.closest('[data-dv]');
-  if(dv){keepInputs();openDevis(dv.dataset.dv);return}
+  if(dv){keepInputs();const d0=cur.devis.find(x=>x.id===dv.dataset.dv);if(d0&&d0.importe&&d0.pdfId){openPdf(d0.pdfId);return}openDevis(dv.dataset.dv);return}
+  const ds=e.target.closest('[data-dvsend]');
+  if(ds){const d0=cur.devis.find(x=>x.id===ds.dataset.dvsend);d0.statut='envoye';d0.envoyeLe=today();if(cur.statut!=='signe'){cur.statut='devis';cur.relance=addDays(3)}persist();await redraw();toast('Devis envoyé : relance dans 3 jours');return}
+  const dg=e.target.closest('[data-dvsign]');
+  if(dg){const d0=cur.devis.find(x=>x.id===dg.dataset.dvsign);d0.statut='signe';d0.signeLe=today();cur.statut='signe';cur.relance='';persist();await redraw();openVente({prefill:{devisId:d0.id,date:d0.signeLe,lignes:[{cat:guessCat(d0.objet||d0.lignes[0]?.d),ht:devisTotal(d0).ht}]}});return}
   const pdf=e.target.closest('[data-pdf]');
   if(pdf){openPdf(pdf.dataset.pdf);return}
   const id=e.target.closest('button')?.id||e.target.id;
@@ -993,12 +1000,13 @@ PN.addEventListener('click',e=>{
    if(i==='rBack'){showGains();return}
    if(i==='rSave'){keepRemu();D.settings.remu.cats=D.settings.remu.cats.filter(c=>c.n);save();toast('Rémunération enregistrée');showGains();return}}
   const dh=e.target.closest('[data-dvh]');
-  if(dh){const[hid,did]=dh.dataset.dvh.split('|');const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],19);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});openDevis(did)},300);return}
+  if(dh){const[hid,did]=dh.dataset.dvh.split('|');const h=D.houses[hid];const d0=h.devis.find(x=>x.id===did);if(d0&&d0.importe&&d0.pdfId){openPdf(d0.pdfId);return}closePanel();map.setView([h.lat,h.lng],19);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});openDevis(did)},300);return}
   const lm=e.target.closest('[data-lmsg]');
   if(lm){const h=D.houses[lm.dataset.lmsg];h.lead=h.lead||{appels:[]};h.lead.appels.push(new Date().toISOString());h.lead.etat='message';h.relance=addDays(1);save();render();haptic();toast(`Appel n°${h.lead.appels.length} noté · rappel programmé demain`);showTodo();return}
   const lr=e.target.closest('[data-lrdv]');
   if(lr){const h=D.houses[lr.dataset.lrdv];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(h.id,null,null,{tab:'client',full:true});cur.statut='rdv';cur.relance='';cur.heure='';persist();await redraw();toast('Indique la date et l’heure du RDV')},300);return}
   if(e.target.id==='bLead'){openLead();return}
+  if(e.target.id==='bImpDv'){$('fDevis').click();return}
   const it=e.target.closest('.item');
   if(it){const h=D.houses[it.dataset.id];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(h.id),350);return}
   if(e.target.closest('[data-close]'))closePanel();
@@ -1024,6 +1032,7 @@ function showDevisList(f){
   const list=all.filter(x=>f==='tous'||x.d.statut===f);
   const sum=st=>all.filter(x=>x.d.statut===st).reduce((s,x)=>s+devisTotal(x.d).ttc,0);
   openPanel(`<div class="grab"></div><h2>Devis</h2>
+  <div class="acts" style="margin-top:4px"><button class="btn wide" id="bImpDv" style="background:#0fa3a3">+ Importer un devis PDF</button></div>
   <div class="kpis"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
   <div class="dchips">${[['tous','Tous'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
   <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>N° ${esc(d.num)} · ${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ttc)}</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
@@ -1159,6 +1168,123 @@ LB.addEventListener('click',async e=>{
     if(PN.classList.contains('open')&&PN.dataset.c==='todo')showTodo();
   }
 });
+
+/* =================== Import de devis PDF =================== */
+let pdfLib=null;
+async function loadPdfJs(){
+  if(pdfLib)return pdfLib;
+  await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
+  pdfLib=window.pdfjsLib;pdfLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  return pdfLib;
+}
+async function pdfLines(buf){
+  const lib=await loadPdfJs();const doc=await lib.getDocument({data:buf}).promise;const out=[];
+  for(let p=1;p<=Math.min(doc.numPages,4);p++){
+    const pg=await doc.getPage(p);const tc=await pg.getTextContent();const rows={};
+    const ci=tc.items.find(it=>/INTERLOCUTEUR/i.test(it.str||''));const colX=ci?ci.transform[4]-3:null;
+    for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/3);(rows[y]=rows[y]||[]).push({x:it.transform[4],w:it.width||0,s:it.str})}
+    for(const y of Object.keys(rows).map(Number).sort((a,b)=>b-a)){
+      const r=rows[y].sort((a,b)=>a.x-b.x);let line='',end=null;
+      for(const it of r){
+        if(end===null&&colX!==null&&it.x>=colX)line='| ';
+        else if(end!==null){const gap=it.x-end;const cross=colX!==null&&it.x>=colX&&r.some(q=>q.x<colX)&&!line.includes(' | ')&&!line.startsWith('| ');line+=(gap>28||cross)?' | ':(gap>1.2&&!line.endsWith(' ')&&!it.s.startsWith(' ')?' ':'')}
+        line+=it.s;end=it.x+it.w}
+      out.push(line.replace(/[ \t\u00a0]+/g,' ').trim());
+    }
+  }
+  return out;
+}
+const MOISN={janvier:1,février:2,fevrier:2,mars:3,avril:4,mai:5,juin:6,juillet:7,août:8,aout:8,septembre:9,octobre:10,novembre:11,décembre:12,decembre:12};
+const num=x=>parseFloat(String(x).replace(/[\s  ]/g,'').replace(',','.'))||0;
+function parseDevisLines(lines){
+  const o={};const full=lines.join('\n');
+  const n=full.match(/N°\s*:?\s*([A-Z]{0,3}\d{2,4}[-/]\d{1,5})/i);if(n)o.num=n[1];
+  const d=full.match(/(?:Établi|Etabli|Date)\s*(?:le|:)?\s*(\d{1,2})\s+([a-zéûè]+)\s+(\d{4})/i);
+  if(d&&MOISN[d[2].toLowerCase()])o.date=`${d[3]}-${String(MOISN[d[2].toLowerCase()]).padStart(2,'0')}-${d[1].padStart(2,'0')}`;
+  else{const d2=full.match(/(?:Établi|Etabli|Date)[^\d\n]{0,12}(\d{1,2})\/(\d{1,2})\/(\d{4})/i);if(d2)o.date=`${d2[3]}-${d2[2].padStart(2,'0')}-${d2[1].padStart(2,'0')}`}
+  const i0=lines.findIndex(l=>/^CLIENT\b/i.test(l)),i1=lines.findIndex((l,i)=>i>i0&&/^OBJET\b/i.test(l));
+  const blk=(i0>=0?lines.slice(i0+1,i1>i0?i1:i0+10):lines.slice(0,25)).map(l=>l.startsWith('|')?'':l.split(' | ')[0]).join(' ').replace(/-\s+/g,'-');
+  const lab=(re)=>{const m=blk.match(re);return m?m[1].trim():''};
+  o.nom=lab(/Nom\s*:\s*(.+?)(?=\s+(?:Adresse|Téléphone|Tél|E-mail|Mail)\b|$)/i);
+  o.adresse=lab(/Adresse(?:\s+des\s+travaux)?\s*:\s*(.+?)(?=\s+(?:Téléphone|Tél|E-mail|Mail|Nom)\b|$)/i);
+  o.tel=lab(/(?:Téléphone|Tél\.?|Portable)\s*:\s*((?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4})/i);
+  o.email=lab(/(?:E-mail|Mail)\s*:\s*([^\s|]+@[^\s|]+)/i);
+  if(i1>=0){let ob=lines[i1].replace(/^OBJET\s*:?\s*/i,'');for(let k=i1+1;k<lines.length&&k<i1+3;k++){if(/^(EN BREF|MONTANT|DÉTAIL|DETAIL)/i.test(lines[k]))break;ob+=' '+lines[k]}o.objet=ob.trim()}
+  const ht=lines.filter(l=>/TOTAL\s+HT/i.test(l)).map(l=>l.match(/(\d[\d\s  ]*,\d{2})\s*€(?!.*\d,\d{2}\s*€)/)).filter(Boolean).pop();
+  if(ht)o.ht=num(ht[1]);
+  else{const k=lines.findIndex(l=>/MONTANT HT/i.test(l));if(k>=0){const m=(lines[k+1]||'').match(/(\d[\d\s  ]*,\d{2})\s*€/);if(m)o.ht=num(m[1])}}
+  const t=full.match(/TVA\s*(\d{1,2}(?:[,.]\d)?)\s*%/i);o.tva=t?num(t[1]):10;
+  if(/sign[ée]\s+le\s+\d|bon pour accord\s*:\s*\S{3}/i.test(full))o.signe=true;
+  for(const k of Object.keys(o))if(o[k]===''||o[k]==null)delete o[k];
+  return o;
+}
+let iDraft=null;
+async function importDevisFile(f){
+  toast('Lecture du devis…');
+  const buf=await f.arrayBuffer();
+  const dataUrl=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});
+  let p={},err='';
+  try{const lines=await pdfLines(buf.slice(0));p=parseDevisLines(lines);if(!lines.length)err='Ce PDF ne contient pas de texte (scan ou photo) : remplis les champs à la main.'}
+  catch(e){err='Lecture automatique impossible (connexion ?) : remplis les champs à la main.'}
+  iDraft=Object.assign({nom:'',tel:'',email:'',adresse:'',num:'',date:today(),objet:'',ht:0,tva:10,statut:'devis',source:'tape',fname:f.name.replace(/\.pdf$/i,''),dataUrl},p);
+  if(p.signe)iDraft.statut='signe';
+  drawImport(err);$('importM').classList.add('open');
+}
+function drawImport(err){
+  const v=iDraft;
+  $('importBox').innerHTML=`<h2 style="margin:0 0 4px;font-size:19px;color:#0fa3a3">Importer le devis</h2>
+  <p class="sub">${err?esc(err):'Voici ce que j’ai lu dans le PDF. Vérifie, puis crée la fiche.'}</p>
+  <div class="lab">Client</div>
+  <input id="iNomI" placeholder="Nom" value="${esc(v.nom)}">
+  <div class="row" style="margin-top:8px"><input id="iTelI" placeholder="Téléphone" inputmode="tel" value="${esc(v.tel)}"><input id="iMailI" placeholder="E-mail" inputmode="email" value="${esc(v.email)}"></div>
+  <input id="iAdrI" placeholder="Adresse des travaux" value="${esc(v.adresse)}" style="margin-top:8px">
+  <div class="lab">Devis</div>
+  <div class="row"><input id="iNumI" placeholder="N° de devis" value="${esc(v.num)}"><input id="iDateI" type="date" value="${esc(v.date)}"></div>
+  <textarea id="iObjI" placeholder="Objet" style="margin-top:8px;min-height:60px">${esc(v.objet)}</textarea>
+  <div class="row" style="margin-top:8px"><div><label class="sub">Total HT (€)</label><input id="iHtI" type="number" inputmode="decimal" step="any" value="${esc(v.ht||'')}"></div><div><label class="sub">TVA (%)</label><input id="iTvaI" type="number" inputmode="decimal" step="any" value="${esc(v.tva)}"></div></div>
+  <div class="lab">Où en est ce devis ?</div>
+  <div class="seg">${[['rdv','À présenter'],['devis','Envoyé / en attente'],['signe','Signé']].map(([k,l])=>`<button data-is="${k}" class="${v.statut===k?'on':''}">${l}</button>`).join('')}</div>
+  <div class="lab">Origine</div>
+  <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['tape','RDV en tape'],['agence','Lead agence']].map(([k,l])=>`<button data-io="${k}" class="${v.source===k?'on':''}">${l}</button>`).join('')}</div>
+  <div class="acts"><button class="btn ghost" id="iCancel">Annuler</button><button class="btn wide" id="iOk" style="background:#0fa3a3">Créer la fiche</button></div>`;
+}
+function keepImport(){const g=id=>$(id)?$(id).value.trim():'';const v=iDraft;
+  v.nom=g('iNomI');v.tel=g('iTelI');v.email=g('iMailI');v.adresse=g('iAdrI');v.num=g('iNumI');v.date=g('iDateI')||today();v.objet=g('iObjI');v.ht=num(g('iHtI'));v.tva=num(g('iTvaI'))||10}
+const IB=$('importBox');
+IB.addEventListener('click',async e=>{
+  const s1=e.target.closest('[data-is]');if(s1){keepImport();iDraft.statut=s1.dataset.is;drawImport();return}
+  const s2=e.target.closest('[data-io]');if(s2){keepImport();iDraft.source=s2.dataset.io;drawImport();return}
+  if(e.target.id==='iCancel'){$('importM').classList.remove('open');iDraft=null;return}
+  if(e.target.id!=='iOk')return;
+  keepImport();const v=iDraft;
+  if(!v.adresse){toast('Il me faut l’adresse des travaux');return}
+  e.target.disabled=true;e.target.textContent='Recherche de l’adresse…';
+  let g=null;
+  for(const u of[`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(v.adresse)}&limit=1`,`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(v.adresse)}&limit=1`]){
+    try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();const f=j.features?.[0];if(f){g={lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],label:f.properties.label};break}}catch(err){}
+  }
+  if(!g){e.target.disabled=false;e.target.textContent='Créer la fiche';toast('Adresse introuvable : corrige-la (numéro, rue, code postal, ville)');return}
+  const ex=Object.values(D.houses).find(x=>dist(x,g)<25);
+  const h=ex?JSON.parse(JSON.stringify(ex)):blank(L.latLng(g.lat,g.lng),null);
+  if(!ex)h.adresse=v.adresse.replace(/\s+/g,' ');
+  if(v.nom)h.nom=v.nom;if(v.tel)h.tel=v.tel;if(v.email)h.email=v.email;
+  h.source=v.source;if(v.source==='agence'&&!h.lead)h.lead={etat:'rdv',appels:[]};
+  const k=uid('f');await store.set(k,v.dataUrl);cache[k]=v.dataUrl;
+  h.pdfs.push({id:k,name:v.fname,date:today()});
+  const dv={id:uid('d'),num:v.num||v.fname,date:v.date,objet:v.objet,lignes:[{d:v.objet||'Devis importé',q:1,u:'forfait',p:v.ht,t:v.tva}],ech:'acompte',delai:'',anticipe:false,
+    statut:v.statut==='signe'?'signe':v.statut==='devis'?'envoye':'brouillon',signeLe:v.statut==='signe'?v.date:'',envoyeLe:v.statut==='devis'?v.date:'',importe:true,pdfId:k,photoAvant:'',photoApres:'',signature:''};
+  const di=h.devis.findIndex(x=>x.num&&x.num===dv.num);if(di>=0){dv.id=h.devis[di].id;h.devis[di]=dv}else h.devis.push(dv);
+  h.statut=v.statut;
+  if(v.statut==='devis'){const r=addDays(3,v.date);h.relance=r<today()?today():r}
+  closeSheet();cur=h;persist();cur=null;
+  $('importM').classList.remove('open');iDraft=null;closePanel();
+  map.setView([h.lat,h.lng],18);haptic();
+  await openHouse(h.id,null,null,{tab:'devis',full:true});
+  toast(`Fiche ${ex?'mise à jour':'créée'} avec le devis n° ${esc(dv.num)}`);
+  if(v.statut==='signe'&&!cur.ventes.some(x=>x.devisId===dv.id))openVente({prefill:{devisId:dv.id,date:dv.signeLe,lignes:[{cat:guessCat(dv.objet),ht:v.ht}]}});
+});
+$('importM').addEventListener('click',e=>{if(e.target.id==='importM'){$('importM').classList.remove('open');iDraft=null}});
+$('fDevis').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await importDevisFile(f)});
 
 /* =================== Ventes & commissions =================== */
 const cats=()=>D.settings.remu.cats;

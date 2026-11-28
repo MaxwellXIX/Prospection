@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Prospection terrain</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: outil de terrain, net, lisible en plein soleil
+   IDEA: le carnet de tournée du commercial posé sur le plan du quartier
+   PICTURE: la carte plein écran, maisons colorées par statut
+   COLOUR and TYPE: bleu nuit #14213d, blanc, couleurs de statut franches ; Inter
+   LAYOUT: carte plein écran, barre haute fine, fiche qui monte du bas, devis plein écran */
+:root{--nuit:#14213d;--bg:#fff;--ink:#14213d;--mute:#5b6577;--line:#e3e7ee;--soft:#f3f5f9}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:16px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+#map{position:fixed;inset:0;z-index:1}
+.top{position:fixed;z-index:500;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;background:var(--nuit);color:#fff;display:flex;gap:8px;align-items:center}
+.top h1{font-size:17px;margin:0 auto 0 4px;font-weight:700;white-space:nowrap}
+.tbtn{border:0;background:rgba(255,255,255,.14);color:#fff;font:600 14px Inter,sans-serif;padding:0 12px;height:40px;border-radius:10px;white-space:nowrap}
+.tbtn b{background:#f28c28;border-radius:9px;padding:1px 7px;margin-left:5px;font-size:12px}
+.search{position:fixed;z-index:600;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 62px)}
+.search input{height:46px;border:0;box-shadow:0 2px 10px rgba(0,0,0,.2);padding-left:14px}
+.res{background:#fff;border-radius:12px;margin-top:6px;box-shadow:0 4px 18px rgba(0,0,0,.2);max-height:50vh;overflow-y:auto}
+.res:empty{display:none}
+.res button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:12px 14px;font:15px Inter,sans-serif;color:var(--ink)}
+.res button small{display:block;color:var(--mute);font-size:12px}
+.legend{position:fixed;z-index:500;left:0;right:0;top:calc(env(safe-area-inset-top) + 112px);display:flex;gap:6px;overflow-x:auto;padding:8px 10px;scrollbar-width:none}
+.legend::-webkit-scrollbar{display:none}
+.chip{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 11px;font:600 13px Inter,sans-serif;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.chip.off{opacity:.4}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;border:2px solid rgba(0,0,0,.15)}
+.fab{position:fixed;z-index:500;right:12px;width:52px;height:52px;border-radius:50%;border:0;background:#fff;color:var(--nuit);box-shadow:0 2px 10px rgba(0,0,0,.25);font:700 13px Inter,sans-serif;display:grid;place-items:center}
+#bLoc{bottom:calc(env(safe-area-inset-bottom) + 24px)}
+#bLayer{bottom:calc(env(safe-area-inset-bottom) + 86px)}
+#bWake{bottom:calc(env(safe-area-inset-bottom) + 148px);font-size:11px}
+#bLoc.on{background:#2f6fe0;color:#fff}
+#bWake.on{background:#f2c200}
+.hint{position:fixed;z-index:500;left:12px;bottom:calc(env(safe-area-inset-bottom) + 24px);right:76px;background:rgba(20,33,61,.9);color:#fff;font-size:13px;padding:8px 12px;border-radius:10px;pointer-events:none}
+.hint:empty{display:none}
+.sheet{position:fixed;z-index:1000;left:0;right:0;bottom:0;max-height:82vh;overflow-y:auto;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.25);padding:10px 16px calc(env(safe-area-inset-bottom) + 90px);transform:translateY(105%);transition:transform .22s ease}
+.sheet.open{transform:none}
+.grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.sheet h2{font-size:19px;margin:0 0 2px;line-height:1.25}
+.sub{color:var(--mute);font-size:13px;margin:0 0 10px}
+.lab{font-size:13px;font-weight:700;color:var(--mute);margin:16px 0 6px}
+.info{background:#fff7e0;border-radius:10px;padding:8px 12px;font-size:13px;margin:6px 0}
+.info.blue{background:#e8f0ff}
+.stat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.st{display:flex;align-items:center;gap:8px;min-height:46px;border:2px solid var(--line);background:#fff;border-radius:12px;padding:6px 10px;font:600 14px Inter,sans-serif;color:var(--ink);text-align:left}
+.st.sel{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,#fff)}
+.needs{display:flex;flex-wrap:wrap;gap:6px}
+.need{border:1.5px solid var(--line);background:#fff;border-radius:20px;padding:8px 12px;font:600 14px Inter,sans-serif;color:var(--ink);min-height:40px}
+.need.sel{background:var(--nuit);color:#fff;border-color:var(--nuit)}
+input,textarea,select{width:100%;font:16px Inter,sans-serif;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--ink);background:#fff}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:3px solid #2f6fe0;outline-offset:1px}
+textarea{min-height:70px;resize:vertical}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.quick{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.quick button{border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:6px 10px;font:600 13px Inter,sans-serif;color:var(--ink)}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btn{flex:1;min-height:50px;border:0;border-radius:12px;font:700 16px Inter,sans-serif;background:var(--nuit);color:#fff;padding:0 14px}
+.btn.ghost{background:var(--soft);color:var(--ink);flex:0 0 auto}
+.btn.wide{flex:1}
+.btn.del{background:#fde8e8;color:#b42318;flex:0 0 auto}
+.btn.ok{background:#1f9d55}
+.go{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.gob{display:grid;place-items:center;min-height:44px;border-radius:12px;background:var(--soft);color:var(--ink);font:700 14px Inter,sans-serif;text-decoration:none;border:1.5px solid var(--line);text-align:center;padding:4px}
+.gob.waze{background:#33ccff;border-color:#33ccff;color:#0b2a3a}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.thumbs img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none;border:3px solid transparent}
+.thumbs img.sel{border-color:#1f9d55}
+.addph{flex:none;width:84px;height:84px;border-radius:10px;border:2px dashed #b7c0cf;display:grid;place-items:center;font:600 12px Inter,sans-serif;color:var(--mute);text-align:center;padding:4px}
+.addph input{display:none}
+.list .li{display:flex;align-items:center;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:11px 0;text-align:left;font:15px Inter,sans-serif;color:var(--ink);text-decoration:none}
+.list .li small{display:block;color:var(--mute);font-size:13px}
+.list .li .r{margin-left:auto;font-weight:700;white-space:nowrap}
+.tag{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;background:var(--soft);white-space:nowrap}
+.tag.envoye{background:#dff5f5;color:#0b7070}.tag.signe{background:#efe6ff;color:#5b2bb5}
+.hist{font-size:13px;color:var(--mute);margin:0;padding-left:18px}
+.item{display:flex;gap:10px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 0;text-align:left;font:15px Inter,sans-serif;color:var(--ink)}
+.item small{display:block;color:var(--mute);font-size:13px}
+.item .km{margin-left:auto;font-size:13px;color:var(--mute);white-space:nowrap}
+.empty{color:var(--mute);font-size:14px;padding:10px 0}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpi{background:var(--soft);border-radius:12px;padding:10px}
+.kpi b{display:block;font-size:22px;line-height:1.1;white-space:nowrap}
+.kpi span{font-size:12px;color:var(--mute)}
+.bars .r{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.bars .t{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
+.bars .t i{display:block;height:100%}
+.bars .n{text-align:right;font-weight:700}
+.toast{position:fixed;z-index:3000;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 160px);background:var(--nuit);color:#fff;padding:12px 14px;border-radius:12px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.3);transform:translateY(-20px);opacity:0;visibility:hidden;pointer-events:none;transition:transform .25s,opacity .25s,visibility .25s}
+.toast.show{transform:none;opacity:1;visibility:visible;pointer-events:auto}
+.veil{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.25);display:none}
+.veil.show{display:block}
+.me{width:18px;height:18px;border-radius:50%;background:#2f6fe0;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,111,224,.25)}
+/* Plein écran : devis, aperçu, photo */
+.full{position:fixed;inset:0;z-index:2000;background:#fff;overflow-y:auto;display:none;padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 100px)}
+.full.open{display:block}
+.fhead{position:sticky;top:calc(-1 * env(safe-area-inset-top) - 10px);z-index:2;background:#fff;display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);margin-bottom:8px}
+.fhead h2{font-size:18px;margin:0 auto 0 0}
+.ln{border:1.5px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
+.ln .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:6px;margin-top:6px}
+.ln .g label{font-size:11px;color:var(--mute);font-weight:700}
+.ln .g input,.ln .g select{padding:8px;font-size:16px}
+.ln .tot{display:flex;justify-content:space-between;margin-top:6px;font-size:14px}
+.ln .x{border:0;background:none;color:#b42318;font:600 13px Inter,sans-serif}
+.totals{background:var(--soft);border-radius:12px;padding:12px;margin-top:10px;font-size:15px}
+.totals div{display:flex;justify-content:space-between}
+.totals .big{font-size:19px;font-weight:700;margin-top:4px}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-top:10px}
+.chk input{width:22px;height:22px;flex:none;margin-top:1px}
+#photoFull{background:#000;padding:0}
+#photoFull img{width:100%;height:100%;object-fit:contain}
+#photoFull .acts{position:fixed;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 20px)}
+/* Le document devis */
+#doc{background:#e9ecf1}
+.page{background:#fff;color:#1a1a1a;max-width:800px;margin:0 auto 16px;padding:28px 26px;font:13px/1.45 Inter,Arial,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.12);position:relative}
+.page h3{font-size:20px;margin:0}
+.dhead{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:3px solid #14213d;padding-bottom:12px;margin-bottom:14px}
+.dhead .co b{font-size:18px;color:#14213d}
+.blocks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:14px}
+.blocks div{background:#f4f6fa;border-radius:8px;padding:10px}
+.blocks h4{margin:0 0 4px;font-size:11px;color:#5b6577;text-transform:none}
+table.dt{width:100%;border-collapse:collapse;margin:8px 0}
+table.dt th{background:#14213d;color:#fff;font-size:11px;padding:7px 6px;text-align:left}
+table.dt td{border-bottom:1px solid #e3e7ee;padding:7px 6px;vertical-align:top}
+table.dt .n{text-align:right;white-space:nowrap}
+.dtot{margin-left:auto;width:min(300px,100%)}
+.dtot div{display:flex;justify-content:space-between;padding:3px 0}
+.dtot .big{border-top:2px solid #14213d;font-weight:700;font-size:15px;margin-top:4px;padding-top:6px}
+.sigbox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:16px}
+.sigbox div{border:1px solid #cfd5df;border-radius:8px;padding:10px;min-height:110px}
+.sigbox img{max-width:100%;max-height:90px}
+.foot{border-top:1px solid #cfd5df;margin-top:18px;padding-top:8px;font-size:10px;color:#5b6577;text-align:center}
+.ba{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.ba img{width:100%;border-radius:8px;aspect-ratio:4/3;object-fit:cover}
+.ba h4{margin:6px 0}
+.cut{border-top:2px dashed #999;margin:18px 0 10px;padding-top:8px;font-size:11px;color:#777}
+.field{border-bottom:1px dotted #999;height:24px;margin:6px 0}
+#sigPad{position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:14px}
+#sigPad.open{display:flex}
+#sigPad .box{background:#fff;border-radius:16px;padding:14px;width:min(620px,100%)}
+#sigPad canvas{width:100%;height:220px;border:2px dashed #b7c0cf;border-radius:12px;touch-action:none;background:#fff}
+@media (max-width:600px){.page{padding:18px 14px}.blocks,.sigbox{grid-template-columns:minmax(0,1fr)}.ln .g{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
+@media (min-width:700px){.sheet{left:auto;right:16px;bottom:16px;width:440px;border-radius:18px;max-height:calc(100vh - 140px)}}
+@media print{
+  html,body{overflow:visible;height:auto;background:#fff}
+  body>*:not(#doc){display:none!important}
+  #doc{display:block!important;position:static;overflow:visible;padding:0;background:#fff}
+  .noprint{display:none!important}
+  .page{box-shadow:none;margin:0;max-width:none;page-break-after:always;padding:10mm 8mm}
+  .page:last-child{page-break-after:auto}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="top">
+  <h1>Prospection</h1>
+  <button class="tbtn" id="bTodo">À faire<b id="nTodo">0</b></button>
+  <button class="tbtn" id="bStats">Stats</button>
+  <button class="tbtn" id="bMenu" aria-label="Menu">•••</button>
+</div>
+<div class="search"><input id="q" type="search" placeholder="Rechercher une adresse ou un nom" autocomplete="off" enterkeyhint="search"><div class="res" id="res"></div></div>
+<div class="legend" id="legend"></div>
+<button class="fab" id="bWake" aria-label="Garder l'écran allumé">Écran</button>
+<button class="fab" id="bLayer" aria-label="Changer le fond de carte">Sat.</button>
+<button class="fab" id="bLoc" aria-label="Me localiser">GPS</button>
+<div class="hint" id="hint"></div>
+<div class="veil" id="veil"></div>
+<div class="sheet" id="sheet"></div>
+<div class="sheet panel" id="panel"></div>
+<div class="full" id="dv"></div>
+<div class="full" id="doc"></div>
+<div class="full" id="photoFull"></div>
+<div id="sigPad"><div class="box"><b>Signature du client</b><p class="sub">Le client signe avec le doigt dans le cadre.</p><canvas id="sigCv"></canvas><div class="acts"><button class="btn ghost" id="sigClear">Effacer</button><button class="btn ghost" id="sigCancel">Annuler</button><button class="btn ok" id="sigOk">Valider la signature</button></div></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="fImport" accept="application/json,.json" hidden>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+/* =================== Données de base =================== */
+const STATUTS=[
+  {k:'repere',l:'Besoin repéré',c:'#f2c200'},
+  {k:'absent',l:'Absent, repasser',c:'#f28c28'},
+  {k:'rdv',l:'RDV pris',c:'#1f9d55'},
+  {k:'devis',l:'Devis envoyé',c:'#0fa3a3'},
+  {k:'signe',l:'Signé',c:'#7b3fe4'},
+  {k:'futur',l:'Projet futur',c:'#2f6fe0'},
+  {k:'aucun',l:'Aucun projet',c:'#9aa3ad'},
+  {k:'refus',l:'Refus',c:'#d93636'},
+  {k:'stop',l:'Ne pas démarcher',c:'#3a3a3a'}
+];
+const SMAP=Object.fromEntries(STATUTS.map(s=>[s.k,s]));
+const BESOINS=['Toiture / démoussage','Hydrofuge','Gouttières','Velux','Nettoyage façade','Ravalement','Humidité'];
+const DEF_SETTINGS={
+  societe:"Eco Trait'Toit",forme:'SAS',agence:'Agence de Concarneau',adresse:'',siret:'',tva:'',rcs:'',
+  decennale:'',zone:'',mediateur:'',mailSociete:'',
+  nom:'',prenom:'',tel:'',mail:'',validite:30,avis:'',
+  catalogue:[
+    {d:'Démoussage de toiture',u:'m²',p:0,t:10},
+    {d:'Traitement hydrofuge de toiture',u:'m²',p:0,t:10},
+    {d:'Nettoyage de toiture',u:'m²',p:0,t:10},
+    {d:'Remplacement de gouttières',u:'ml',p:0,t:10},
+    {d:'Descente d’eaux pluviales',u:'u',p:0,t:10},
+    {d:'Fourniture et pose de Velux',u:'u',p:0,t:10},
+    {d:'Nettoyage de façade',u:'m²',p:0,t:10},
+    {d:'Ravalement de façade',u:'m²',p:0,t:10},
+    {d:'Traitement de l’humidité',u:'forfait',p:0,t:10}
+  ]
+};
+const ECHEANCIERS={
+  ravalement:{l:'Ravalement : 30 % / 30 % / 40 %',parts:[[30,'Acompte à la commande'],[30,'Après le nettoyage'],[40,'À la fin du chantier']]},
+  acompte:{l:'Acompte 30 % / solde à la fin',parts:[[30,'Acompte à la commande'],[70,'À la fin du chantier']]},
+  fin:{l:'Totalité à la fin du chantier',parts:[[100,'À la fin du chantier']]}
+};
+const KEY='prospection_v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>iso(new Date());
+const addDays=(n,from)=>{const d=from?new Date(from+'T12:00:00'):new Date();d.setDate(d.getDate()+n);return iso(d)};
+const fdate=d=>d?d.slice(8,10)+'/'+d.slice(5,7):'';
+const fdateL=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
+const eur=n=>(Math.round((+n||0)*100)/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+let D={houses:{},view:null,settings:null,seq:0};
+try{const raw=localStorage.getItem(KEY);if(raw)D=Object.assign(D,JSON.parse(raw))}catch(e){}
+D.settings=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS)),D.settings||{});
+for(const h of Object.values(D.houses)){h.besoins=h.besoins||[];h.hist=h.hist||[];h.photos=h.photos||[];h.devis=h.devis||[];h.pdfs=h.pdfs||[]}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('Impossible d’enregistrer sur ce téléphone (stockage plein ou bloqué).')}};
+let hidden=new Set();
+let me=null,follow=false,alerted={};
+
+/* Stockage des photos et PDF (IndexedDB, plus de place que localStorage) */
+const store=(()=>{let p;
+  const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('prospection',1);r.onupgradeneeded=()=>r.result.createObjectStore('blobs');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const run=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction('blobs',mode);const r=fn(t.objectStore('blobs'));t.oncomplete=()=>res(r?r.result:undefined);t.onerror=()=>rej(t.error)})};
+  return{get:k=>run('readonly',s=>s.get(k)),set:(k,v)=>run('readwrite',s=>s.put(v,k)),del:k=>run('readwrite',s=>s.delete(k)),keys:()=>run('readonly',s=>s.getAllKeys())};
+})();
+const cache={};
+async function blob(k){if(k in cache)return cache[k];try{cache[k]=await store.get(k)}catch(e){cache[k]=null}return cache[k]}
+
+/* =================== Carte =================== */
+const map=L.map('map',{zoomControl:false,attributionControl:true,maxZoom:20}).setView(D.view?.c||[47.996,-4.102],D.view?.z||15);
+const plan=L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',{maxZoom:20,maxNativeZoom:19,attribution:'© IGN'});
+const sat=L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',{maxZoom:20,maxNativeZoom:19,attribution:'© IGN'});
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
+let base=plan;plan.addTo(map);
+plan.on('tileerror',()=>{if(base===plan&&!plan._fb){plan._fb=1;map.removeLayer(plan);osm.addTo(map);base=osm}});
+$('bLayer').onclick=()=>{map.removeLayer(base);base=(base===sat)?(plan._fb?osm:plan):sat;base.addTo(map);$('bLayer').textContent=base===sat?'Plan':'Sat.'};
+
+const bLayer=L.layerGroup().addTo(map);
+const vLayer=L.layerGroup().addTo(map);
+const mLayer=L.layerGroup().addTo(map);
+const polys={};
+const loaded=[];
+map.on('moveend',()=>{D.view={c:[map.getCenter().lat,map.getCenter().lng],z:map.getZoom()};save();loadBuildings();hint()});
+function hint(){$('hint').textContent=map.getZoom()<17?'Zoome sur la rue pour toucher les maisons':''}
+
+/* Bâtiments IGN (BD TOPO) */
+const ll=c=>c[0]>30?[c[0],c[1]]:[c[1],c[0]];
+let busy=false;
+async function loadBuildings(){
+  if(map.getZoom()<17||busy)return;
+  const b=map.getBounds().pad(0.15);
+  if(loaded.some(x=>x.contains(map.getBounds())))return;
+  busy=true;
+  const s=b.getSouth(),w=b.getWest(),n=b.getNorth(),e=b.getEast();
+  const bu='https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&OUTPUTFORMAT=application/json&COUNT=2000&SRSNAME=EPSG:4326';
+  let feats=null;
+  for(const u of[`${bu}&BBOX=${s},${w},${n},${e},urn:ogc:def:crs:EPSG::4326`,`${bu}&BBOX=${w},${s},${e},${n},EPSG:4326`]){
+    try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();if(j.features&&j.features.length){feats=j.features;break}}catch(err){}
+  }
+  busy=false;
+  if(!feats){$('hint').textContent='Contours des maisons indisponibles : touche la carte pour poser une maison.';return}
+  loaded.push(b);
+  for(const f of feats){
+    const id=String(f.properties?.cleabs||f.id);
+    if(polys[id]||!f.geometry)continue;
+    const g=f.geometry;
+    const rings=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:null;
+    if(!rings)continue;
+    const p=L.polygon(rings.map(poly=>poly.map(ring=>ring.map(ll))),{weight:1,color:'#14213d',fillOpacity:.08,fillColor:'#14213d'});
+    p.bid=id;
+    p.on('click',ev=>{L.DomEvent.stop(ev);const h=Object.values(D.houses).find(x=>x.bid===id);openHouse(h?h.id:null,p.getBounds().getCenter(),id)});
+    p.addTo(bLayer);polys[id]=p;
+  }
+  render();
+}
+map.on('click',e=>{if(map.getZoom()<16){map.setView(e.latlng,18);return}openHouse(null,e.latlng,null)});
+
+function ringsOf(p){let a=p.getLatLngs();while(Array.isArray(a[0])&&Array.isArray(a[0][0]))a=a.flat();return Array.isArray(a[0])?a:[a]}
+function areaM2(p){
+  const r=ringsOf(p)[0];if(!r||r.length<3)return 0;
+  const lat0=r[0].lat*Math.PI/180,kx=111320*Math.cos(lat0),ky=110540;let s=0;
+  for(let i=0,j=r.length-1;i<r.length;j=i++)s+=(r[j].lng*kx)*(r[i].lat*ky)-(r[i].lng*kx)*(r[j].lat*ky);
+  return Math.abs(s/2);
+}
+
+/* =================== Rendu =================== */
+function render(){
+  mLayer.clearLayers();
+  for(const id in polys)polys[id].setStyle({fillColor:'#14213d',fillOpacity:.08,color:'#14213d',weight:1});
+  for(const h of Object.values(D.houses)){
+    if(hidden.has(h.statut))continue;
+    const c=SMAP[h.statut]?.c||'#888';
+    if(h.bid&&polys[h.bid])polys[h.bid].setStyle({fillColor:c,fillOpacity:.75,color:c,weight:2});
+    const m=L.circleMarker([h.lat,h.lng],{radius:h.bid&&polys[h.bid]?5:9,color:'#fff',weight:2,fillColor:c,fillOpacity:1});
+    m.on('click',ev=>{L.DomEvent.stop(ev);openHouse(h.id)});
+    m.addTo(mLayer);
+  }
+  renderLegend();$('nTodo').textContent=todo().length;
+}
+function renderLegend(){
+  const cnt={};for(const h of Object.values(D.houses))cnt[h.statut]=(cnt[h.statut]||0)+1;
+  $('legend').innerHTML=STATUTS.map(s=>`<button class="chip${hidden.has(s.k)?' off':''}" data-k="${s.k}"><span class="dot" style="background:${s.c}"></span>${esc(s.l)} ${cnt[s.k]||0}</button>`).join('');
+}
+$('legend').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.k;hidden.has(k)?hidden.delete(k):hidden.add(k);render()};
+
+/* =================== Fiche maison =================== */
+let cur=null,newBlobs=[];
+function blank(latlng,bid){return{id:uid('h'),lat:latlng.lat,lng:latlng.lng,bid:bid||null,statut:'',besoins:[],nom:'',tel:'',email:'',note:'',relance:'',heure:'',adresse:'',hist:[],photos:[],devis:[],pdfs:[],isNew:true}}
+async function openHouse(id,latlng,bid){
+  closePanel();
+  cur=id?JSON.parse(JSON.stringify(D.houses[id])):blank(latlng,bid);
+  newBlobs=[];
+  if(cur.bid&&polys[cur.bid]&&!cur.emprise)cur.emprise=Math.round(areaM2(polys[cur.bid]));
+  await drawSheet();
+  $('sheet').classList.add('open');$('veil').classList.add('show');
+  if(!cur.adresse){const a=await reverse(cur.lat,cur.lng);if(a&&cur&&!cur.adresse){cur.adresse=a;const t=$('hTitle');if(t)t.textContent=a}}
+}
+async function reverse(lat,lng){
+  for(const u of[`https://data.geopf.fr/geocodage/reverse?lon=${lng}&lat=${lat}&limit=1`,`https://api-adresse.data.gouv.fr/reverse/?lon=${lng}&lat=${lat}&limit=1`]){
+    try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();const p=j.features?.[0]?.properties;if(p?.label)return p.label}catch(e){}
+  }
+  return '';
+}
+const toit=h=>h.emprise?Math.round(h.emprise*1.15):0;
+function chantierProche(h){
+  let best=null,bd=250;
+  for(const x of Object.values(D.houses)){if(x.id===h.id||x.statut!=='signe')continue;const d=dist(x,h);if(d<bd){bd=d;best=x}}
+  return best?{h:best,d:bd}:null;
+}
+function devisTotal(dv){let ht=0,tva=0;for(const l of dv.lignes){const t=(+l.q||0)*(+l.p||0);ht+=t;tva+=t*(+l.t||0)/100}return{ht,tva,ttc:ht+tva}}
+async function drawSheet(){
+  const h=cur;const ch=chantierProche(h);
+  const thumbs=await Promise.all(h.photos.map(async k=>`<img src="${esc(await blob(k)||'')}" data-ph="${esc(k)}" alt="Photo">`));
+  const sms=h.tel&&h.relance&&h.heure?`sms:${encodeURIComponent(h.tel.replace(/\s/g,''))}${isIOS?'&':'?'}body=${encodeURIComponent(`Bonjour${h.nom?' M. / Mme '+h.nom:''}, je vous confirme notre rendez-vous le ${fdateL(h.relance)} à ${h.heure.replace(':','h')}. ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}.`)}`:'';
+  $('sheet').innerHTML=`<div class="grab"></div>
+  <h2 id="hTitle">${esc(h.adresse||'Adresse en cours…')}</h2>
+  <p class="sub">${h.isNew?'Nouvelle maison':'Dernier passage : '+esc(fdate(h.hist.at(-1)?.d)||'—')}${h.emprise?` · Emprise au sol ≈ ${h.emprise} m² · toiture ≈ ${toit(h)} m²`:''}</p>
+  ${ch?`<div class="info">Chantier signé à ${Math.round(ch.d)} m : ${esc(ch.h.adresse||'maison voisine')}. Parles-en dès l’ouverture.</div>`:''}
+  <div class="lab">Statut</div>
+  <div class="stat">${STATUTS.map(s=>`<button class="st${h.statut===s.k?' sel':''}" style="--c:${s.c}" data-s="${s.k}"><span class="dot" style="background:${s.c}"></span>${esc(s.l)}</button>`).join('')}</div>
+  <div class="lab">Besoin repéré</div>
+  <div class="needs">${BESOINS.map(b=>`<button class="need${h.besoins.includes(b)?' sel':''}" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div>
+  <div class="lab">Photos</div>
+  <div class="thumbs">${thumbs.join('')}<label class="addph">+ Photo<input type="file" accept="image/*" multiple id="iPh"></label></div>
+  <div class="lab">Contact</div>
+  <div class="row"><input id="iNom" placeholder="Nom" value="${esc(h.nom)}" autocomplete="off"><input id="iTel" placeholder="Téléphone" inputmode="tel" value="${esc(h.tel)}"></div>
+  <input id="iMail" placeholder="E-mail (pour le devis)" inputmode="email" value="${esc(h.email||'')}" style="margin-top:8px">
+  <div class="go">
+    <a class="gob waze" href="https://waze.com/ul?ll=${h.lat},${h.lng}&navigate=yes">Waze</a>
+    <a class="gob" href="https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lng}">Google Maps</a>
+    <a class="gob" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${h.lat},${h.lng}">Street View</a>
+    <a class="gob" href="https://earth.google.com/web/@${h.lat},${h.lng},60a,180d,35y,0h,45t,0r">Google Earth</a>
+  </div>
+  <div class="lab">Date et heure de RDV ou de relance</div>
+  <div class="row"><input id="iRel" type="date" value="${esc(h.relance)}"><input id="iHeure" type="time" value="${esc(h.heure||'')}"></div>
+  <div class="quick"><button data-d="0">Ce soir</button><button data-d="2">+2 j</button><button data-d="3">+3 j</button><button data-d="7">+1 sem.</button><button data-d="30">+1 mois</button><button data-d="90">+3 mois</button><button data-d="180">+6 mois</button></div>
+  <div class="acts"><button class="btn ghost wide" id="bCal">Ajouter à l’agenda</button>${sms?`<a class="btn ghost wide gob" style="min-height:50px" href="${sms}">SMS de confirmation</a>`:''}</div>
+  <div class="lab">Note</div>
+  <textarea id="iNote" placeholder="Ex : toiture pleine de mousse côté nord, voit avec sa femme, rappeler après 18h">${esc(h.note)}</textarea>
+  <div class="lab">Devis</div>
+  <div class="list">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>N° ${esc(dv.num)}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ttc)}</span></button>`).join('')}
+  ${h.pdfs.map(f=>`<button class="li" data-pdf="${esc(f.id)}"><span>${esc(f.name)}<small>PDF joint le ${esc(fdateL(f.date))}</small></span><span class="r">Ouvrir</span></button>`).join('')}
+  ${!h.devis.length&&!h.pdfs.length?'<p class="empty">Aucun devis pour ce client.</p>':''}</div>
+  <div class="acts"><button class="btn wide" id="bNewDv">Nouveau devis</button><label class="btn ghost wide" style="display:grid;place-items:center">Joindre un PDF<input type="file" accept="application/pdf" id="iPdf" hidden></label></div>
+  ${h.statut==='signe'?'<div class="acts"><button class="btn ghost wide" id="bVois">Voisins à prospecter (effet chantier)</button></div>':''}
+  ${h.hist.length?`<div class="lab">Historique</div><ul class="hist">${h.hist.slice().reverse().map(x=>`<li>${esc(fdate(x.d))} · ${esc(SMAP[x.s]?.l||x.s)}</li>`).join('')}</ul>`:''}
+  <div class="acts">${h.isNew?'':'<button class="btn del" id="bDel">Supprimer</button>'}<button class="btn ghost" id="bCancel">Fermer</button><button class="btn" id="bSave">Enregistrer</button></div>`;
+}
+const SH=$('sheet');
+SH.addEventListener('click',async e=>{
+  const st=e.target.closest('.st');
+  if(st){keepInputs();cur.statut=st.dataset.s;
+    if(cur.statut==='absent'&&!cur.relance)cur.relance=addDays(2);
+    if(cur.statut==='futur'&&!cur.relance)cur.relance=addDays(90);
+    if(cur.statut==='devis')cur.relance=addDays(3);
+    await redraw();return}
+  const nd=e.target.closest('.need');
+  if(nd){keepInputs();const b=nd.dataset.b;cur.besoins=cur.besoins.includes(b)?cur.besoins.filter(x=>x!==b):[...cur.besoins,b];await redraw();return}
+  const q=e.target.closest('.quick button');
+  if(q){$('iRel').value=addDays(+q.dataset.d);return}
+  const ph=e.target.closest('[data-ph]');
+  if(ph){showPhoto(ph.dataset.ph);return}
+  const dv=e.target.closest('[data-dv]');
+  if(dv){keepInputs();openDevis(dv.dataset.dv);return}
+  const pdf=e.target.closest('[data-pdf]');
+  if(pdf){openPdf(pdf.dataset.pdf);return}
+  const id=e.target.id;
+  if(id==='bCancel')closeSheet();
+  if(id==='bSave')saveHouse();
+  if(id==='bDel')confirmDel(e.target);
+  if(id==='bCal'){keepInputs();addToCalendar(cur)}
+  if(id==='bNewDv'){keepInputs();openDevis(null)}
+  if(id==='bVois'){showVoisins(cur)}
+});
+SH.addEventListener('change',async e=>{
+  if(e.target.id==='iPh'){
+    keepInputs();const files=[...e.target.files];if(!files.length)return;
+    toast('Ajout des photos…');
+    for(const f of files){try{const k=uid('p');const data=await compress(f);await store.set(k,data);cache[k]=data;cur.photos.push(k);newBlobs.push(k)}catch(err){toast('Une photo n’a pas pu être ajoutée')}}
+    if(!cur.isNew)persist();
+    await redraw();toast(files.length+' photo(s) ajoutée(s)');
+  }
+  if(e.target.id==='iPdf'){
+    keepInputs();const f=e.target.files[0];if(!f)return;
+    const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});
+    const k=uid('f');await store.set(k,data);cache[k]=data;newBlobs.push(k);
+    cur.pdfs.push({id:k,name:f.name.replace(/\.pdf$/i,''),date:today()});
+    if(!cur.isNew)persist();
+    await redraw();toast('PDF joint à la fiche');
+  }
+});
+async function redraw(){const y=SH.scrollTop;await drawSheet();SH.scrollTop=y}
+function keepInputs(){if(!$('iNom'))return;cur.nom=$('iNom').value.trim();cur.tel=$('iTel').value.trim();cur.email=$('iMail').value.trim();cur.relance=$('iRel').value;cur.heure=$('iHeure').value;cur.note=$('iNote').value.trim()}
+function persist(){
+  const old=D.houses[cur.id];
+  if(cur.statut&&(!old||old.statut!==cur.statut))cur.hist.push({d:today(),s:cur.statut});
+  const c=JSON.parse(JSON.stringify(cur));delete c.isNew;
+  D.houses[cur.id]=c;cur.isNew=false;newBlobs=[];save();render();
+}
+function saveHouse(){
+  keepInputs();
+  if(!cur.statut){toast('Choisis un statut avant d’enregistrer.');return}
+  persist();closeSheet(true);toast('Maison enregistrée');
+}
+function confirmDel(b){
+  if(b.dataset.ok){
+    const h=D.houses[cur.id];
+    if(h){for(const k of[...h.photos,...h.pdfs.map(f=>f.id)])store.del(k).catch(()=>{})}
+    delete D.houses[cur.id];save();render();closeSheet(true);toast('Maison supprimée');return}
+  b.dataset.ok=1;b.textContent='Confirmer ?';
+}
+function closeSheet(saved){
+  if(!saved&&cur&&cur.isNew&&newBlobs.length){for(const k of newBlobs)store.del(k).catch(()=>{})}
+  newBlobs=[];SH.classList.remove('open');$('veil').classList.remove('show');cur=null;
+}
+$('veil').onclick=()=>{closeSheet();closePanel()};
+
+/* Photos */
+async function compress(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});
+    const m=1600,s=Math.min(1,m/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg',.75);
+  }finally{URL.revokeObjectURL(url)}
+}
+async function showPhoto(k){
+  const P=$('photoFull');
+  P.innerHTML=`<img src="${esc(await blob(k)||'')}" alt="Photo"><div class="acts"><button class="btn del" id="phDel">Supprimer</button><button class="btn" id="phClose">Fermer</button></div>`;
+  P.classList.add('open');
+  $('phClose').onclick=()=>P.classList.remove('open');
+  $('phDel').onclick=async ev=>{
+    const b=ev.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmer ?';return}
+    cur.photos=cur.photos.filter(x=>x!==k);store.del(k).catch(()=>{});
+    if(!cur.isNew)persist();
+    P.classList.remove('open');await redraw();
+  };
+}
+async function openPdf(k){
+  const data=await blob(k);if(!data){toast('Fichier introuvable sur ce téléphone');return}
+  const bin=atob(data.split(',')[1]);const arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+  const url=URL.createObjectURL(new Blob([arr],{type:'application/pdf'}));
+  const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),120000);
+}
+
+/* Agenda (.ics) */
+function addToCalendar(h){
+  if(!h.relance){toast('Choisis d’abord une date (et une heure).');return}
+  const icsTxt=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);
+  const d=h.relance.replace(/-/g,''),t=(h.heure||'09:00').replace(':','')+'00';
+  const end=new Date(h.relance+'T'+(h.heure||'09:00')+':00');end.setHours(end.getHours()+1);
+  const p=n=>String(n).padStart(2,'0');
+  const e=`${end.getFullYear()}${p(end.getMonth()+1)}${p(end.getDate())}T${p(end.getHours())}${p(end.getMinutes())}00`;
+  const titre=(h.statut==='rdv'?'RDV':h.statut==='devis'?'Relance devis':'Relance')+(h.nom?' '+h.nom:'')+(h.adresse?' – '+h.adresse:'');
+  const desc=[h.tel&&'Tél : '+h.tel,h.besoins.length&&'Besoins : '+h.besoins.join(', '),h.note,'Waze : https://waze.com/ul?ll='+h.lat+','+h.lng+'&navigate=yes'].filter(Boolean).join('\n');
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Prospection//FR','BEGIN:VEVENT','UID:'+h.id+'-'+d+'@prospection',
+    'DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+d+'T'+t,'DTEND:'+e,
+    'SUMMARY:'+icsTxt(titre),'LOCATION:'+icsTxt(h.adresse),'DESCRIPTION:'+icsTxt(desc),
+    'BEGIN:VALARM','TRIGGER:-PT30M','ACTION:DISPLAY','DESCRIPTION:'+icsTxt(titre),'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='rdv-'+h.relance+'.ics';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  toast(isIOS?'Touche « Ajouter » (ou ouvre le fichier dans Téléchargements) pour l’ajouter à ton agenda':'Ouvre le fichier téléchargé pour l’ajouter à ton agenda (rappel 30 min avant)');
+}
+
+/* Effet chantier */
+async function showVoisins(h){
+  closeSheet();
+  map.setView([h.lat,h.lng],18);
+  for(let t=0;t<16&&busy;t++)await new Promise(z=>setTimeout(z,250));
+  await new Promise(z=>setTimeout(z,600));
+  vLayer.clearLayers();
+  const known=new Set(Object.values(D.houses).map(x=>x.bid).filter(Boolean));
+  let n=0;
+  for(const id in polys){
+    if(known.has(id))continue;
+    const p=polys[id],c=p.getBounds().getCenter();
+    if(dist(c,h)>150||areaM2(p)<40)continue;
+    L.polygon(p.getLatLngs(),{color:'#7b3fe4',weight:3,dashArray:'6 5',fill:false,interactive:false}).addTo(vLayer);n++;
+  }
+  L.circle([h.lat,h.lng],{radius:150,color:'#7b3fe4',weight:1,fill:false,interactive:false}).addTo(vLayer);
+  toast(n?`${n} maisons sans fiche à moins de 150 m (contour violet). Accroche : « On refait la maison de vos voisins au ${esc((h.adresse||'').split(' ').slice(0,4).join(' '))}… »`:'Toutes les maisons autour ont déjà une fiche.');
+  setTimeout(()=>vLayer.clearLayers(),10*60e3);
+}
+
+/* =================== Devis =================== */
+let dvCur=null;
+function nextNum(){D.seq=(D.seq||0)+1;const d=new Date();return `D${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}-${String(D.seq).padStart(3,'0')}`}
+function openDevis(id){
+  if(!cur.statut)cur.statut='rdv';
+  if(id)dvCur=JSON.parse(JSON.stringify(cur.devis.find(x=>x.id===id)));
+  else{
+    const lignes=[];
+    const cat=D.settings.catalogue;
+    const pick=(kw)=>cat.find(c=>c.d.toLowerCase().includes(kw));
+    const map2={'Toiture / démoussage':'démoussage','Hydrofuge':'hydrofuge','Gouttières':'gouttières','Velux':'velux','Nettoyage façade':'nettoyage de façade','Ravalement':'ravalement','Humidité':'humidité'};
+    for(const b of cur.besoins){const c=pick(map2[b]||'');if(c)lignes.push(lineFrom(c))}
+    dvCur={id:uid('d'),num:'',date:today(),objet:cur.besoins.join(', '),lignes,ech:cur.besoins.includes('Ravalement')?'ravalement':'acompte',delai:'',anticipe:false,statut:'brouillon',photoAvant:'',photoApres:'',signature:'',signeLe:'',isNew:true};
+  }
+  drawDevis();$('dv').classList.add('open');$('dv').scrollTop=0;
+}
+function lineFrom(c){const roof=/toiture/i.test(c.d)&&c.u==='m²'&&toit(cur);return{d:c.d,q:roof?toit(cur):1,u:c.u,p:c.p,t:c.t}}
+async function drawDevis(){
+  const v=dvCur,tot=devisTotal(v);
+  const ph=await Promise.all(cur.photos.map(async k=>({k,src:await blob(k)})));
+  const thumbs=w=>ph.length?`<div class="thumbs">${ph.map(p=>`<img src="${esc(p.src||'')}" data-pick="${w}" data-k="${esc(p.k)}" class="${v[w]===p.k?'sel':''}" alt="">`).join('')}</div>`:'<p class="empty">Ajoute des photos sur la fiche pour les utiliser ici.</p>';
+  $('dv').innerHTML=`<div class="fhead noprint"><h2>${v.num?'Devis '+esc(v.num):'Nouveau devis'}</h2><button class="btn ghost" id="dvClose">Fermer</button></div>
+  ${v.statut==='signe'?`<div class="info blue">Devis signé le ${esc(fdateL(v.signeLe))}. Pour le modifier, crée un nouveau devis.</div>`:''}
+  <p class="sub">${esc(cur.nom||'Client sans nom')} · ${esc(cur.adresse)}${toit(cur)?` · toiture estimée ≈ ${toit(cur)} m² (à vérifier sur place)`:''}</p>
+  <div class="lab">Objet</div><input id="dvObj" value="${esc(v.objet)}" placeholder="Ex : Rénovation de toiture">
+  <div class="lab">Prestations</div>
+  <div id="dvLines">${v.lignes.map((l,i)=>`<div class="ln" data-i="${i}">
+    <input data-f="d" value="${esc(l.d)}" aria-label="Désignation">
+    <div class="g"><div><label>Qté</label><input data-f="q" type="number" inputmode="decimal" step="any" value="${esc(l.q)}"></div>
+    <div><label>Unité</label><input data-f="u" value="${esc(l.u)}"></div>
+    <div><label>PU HT (€)</label><input data-f="p" type="number" inputmode="decimal" step="any" value="${esc(l.p)}"></div>
+    <div><label>TVA</label><select data-f="t">${[5.5,10,20].map(t=>`<option value="${t}"${+l.t===t?' selected':''}>${String(t).replace('.',',')} %</option>`).join('')}</select></div></div>
+    <div class="tot"><button class="x" data-del="${i}">Retirer</button><b>${eur((+l.q||0)*(+l.p||0))} HT</b></div></div>`).join('')||'<p class="empty">Aucune ligne. Ajoute une prestation.</p>'}</div>
+  <div class="row"><select id="dvAdd"><option value="">+ Ajouter une prestation…</option>${D.settings.catalogue.map((c,i)=>`<option value="${i}">${esc(c.d)}${c.p?' – '+eur(c.p)+'/'+esc(c.u):''}</option>`).join('')}<option value="free">Ligne libre</option></select><button class="btn ghost" id="dvCat">Mes tarifs</button></div>
+  <div class="totals"><div><span>Total HT</span><span>${eur(tot.ht)}</span></div><div><span>TVA</span><span>${eur(tot.tva)}</span></div><div class="big"><span>Total TTC</span><span>${eur(tot.ttc)}</span></div></div>
+  <div class="lab">Échéancier de paiement</div>
+  <select id="dvEch">${Object.entries(ECHEANCIERS).map(([k,e])=>`<option value="${k}"${v.ech===k?' selected':''}>${esc(e.l)}</option>`).join('')}</select>
+  <div class="info">Vente à domicile : aucun paiement ni acompte avant 7 jours après la signature. Le devis l’indique automatiquement.</div>
+  <div class="lab">Délai ou date prévisionnelle des travaux</div><input id="dvDelai" value="${esc(v.delai)}" placeholder="Ex : sous 4 à 6 semaines après accord">
+  <label class="chk"><input type="checkbox" id="dvAnt"${v.anticipe?' checked':''}><span>Le client demande que les travaux commencent avant la fin du délai de rétractation de 14 jours</span></label>
+  <div class="lab">Page avant / après (optionnelle)</div>
+  <p class="sub">Photo réelle :</p>${thumbs('photoAvant')}
+  <p class="sub">Simulation (photo retouchée ou image IA) :</p>${thumbs('photoApres')}
+  <div class="acts"><button class="btn" id="dvSave">Enregistrer</button><button class="btn ghost" id="dvView">Aperçu / PDF</button></div>
+  <div class="acts"><button class="btn ok wide" id="dvSign">Faire signer le client</button><button class="btn ghost wide" id="dvSent">Marquer envoyé</button></div>
+  ${v.isNew?'':'<div class="acts"><button class="btn del" id="dvDel">Supprimer ce devis</button></div>'}`;
+}
+const DV=$('dv');
+function keepDevis(){
+  if(!$('dvObj'))return;
+  dvCur.objet=$('dvObj').value;dvCur.ech=$('dvEch').value;dvCur.delai=$('dvDelai').value;dvCur.anticipe=$('dvAnt').checked;
+  DV.querySelectorAll('.ln').forEach(el=>{const l=dvCur.lignes[+el.dataset.i];el.querySelectorAll('[data-f]').forEach(inp=>{const f=inp.dataset.f;l[f]=(f==='d'||f==='u')?inp.value:(parseFloat(String(inp.value).replace(',','.'))||0)})});
+}
+async function redrawDv(){const y=DV.scrollTop;await drawDevis();DV.scrollTop=y}
+DV.addEventListener('input',e=>{if(e.target.closest('.ln')&&['q','p'].includes(e.target.dataset.f)){keepDevis();const tot=devisTotal(dvCur);const el=e.target.closest('.ln');const l=dvCur.lignes[+el.dataset.i];el.querySelector('.tot b').textContent=eur(l.q*l.p)+' HT';const T=DV.querySelector('.totals');T.innerHTML=`<div><span>Total HT</span><span>${eur(tot.ht)}</span></div><div><span>TVA</span><span>${eur(tot.tva)}</span></div><div class="big"><span>Total TTC</span><span>${eur(tot.ttc)}</span></div>`}});
+DV.addEventListener('change',async e=>{
+  if(e.target.id==='dvAdd'){keepDevis();const v=e.target.value;if(v==='')return;dvCur.lignes.push(v==='free'?{d:'',q:1,u:'u',p:0,t:10}:lineFrom(D.settings.catalogue[+v]));await redrawDv()}
+  else if(e.target.dataset.f==='t'){keepDevis();await redrawDv()}
+});
+DV.addEventListener('click',async e=>{
+  const del=e.target.closest('[data-del]');
+  if(del){keepDevis();dvCur.lignes.splice(+del.dataset.del,1);await redrawDv();return}
+  const pk=e.target.closest('[data-pick]');
+  if(pk){keepDevis();const w=pk.dataset.pick;dvCur[w]=dvCur[w]===pk.dataset.k?'':pk.dataset.k;await redrawDv();return}
+  const id=e.target.id;
+  if(id==='dvClose'){DV.classList.remove('open');await redraw()}
+  if(id==='dvSave'){keepDevis();saveDevis();toast('Devis enregistré')}
+  if(id==='dvView'){keepDevis();saveDevis();showDoc()}
+  if(id==='dvSign'){keepDevis();if(!dvCur.lignes.length){toast('Ajoute au moins une prestation');return}saveDevis();showDoc();openSig()}
+  if(id==='dvSent'){keepDevis();saveDevis();markSent()}
+  if(id==='dvCat'){keepDevis();openSettings(true)}
+  if(id==='dvDel'){
+    if(!e.target.dataset.ok){e.target.dataset.ok=1;e.target.textContent='Confirmer la suppression ?';return}
+    cur.devis=cur.devis.filter(x=>x.id!==dvCur.id);persist();DV.classList.remove('open');await redraw();toast('Devis supprimé');
+  }
+});
+function saveDevis(){
+  if(!dvCur.num)dvCur.num=nextNum();
+  const c=JSON.parse(JSON.stringify(dvCur));delete c.isNew;dvCur.isNew=false;
+  const i=cur.devis.findIndex(x=>x.id===c.id);if(i>=0)cur.devis[i]=c;else cur.devis.push(c);
+  persist();
+}
+async function markSent(){
+  dvCur.statut=dvCur.statut==='signe'?'signe':'envoye';if(!dvCur.envoyeLe)dvCur.envoyeLe=today();saveDevis();
+  if(cur.statut!=='signe'){cur.statut='devis';cur.relance=addDays(3);persist()}
+  await redrawDv();toast('Devis envoyé : relance programmée dans 3 jours');
+}
+
+/* Document imprimable */
+async function showDoc(){
+  const v=dvCur,S=D.settings,tot=devisTotal(v),ech=ECHEANCIERS[v.ech]||ECHEANCIERS.acompte;
+  const signDate=v.signeLe||'';
+  const payFrom=signDate?'le '+fdateL(addDays(8,signDate)):'le 8e jour suivant la signature';
+  const tvaRates={};for(const l of v.lignes){const t=+l.t||0;tvaRates[t]=(tvaRates[t]||0)+(+l.q||0)*(+l.p||0)*t/100}
+  const foot=`<div class="foot">${esc(S.societe)} · ${esc(S.forme)}${S.adresse?' · '+esc(S.adresse):''} · SIRET ${esc(S.siret)} · TVA ${esc(S.tva)}${S.rcs?' · RCS '+esc(S.rcs):''}<br>Assurance décennale : ${esc(S.decennale)}${S.zone?' · couverture : '+esc(S.zone):''}${S.mediateur?' · Médiateur de la consommation : '+esc(S.mediateur):''}</div>`;
+  const head=`<div class="dhead"><div class="co"><b>${esc(S.societe)}</b><br>${esc(S.agence)}${S.adresse?'<br>'+esc(S.adresse):''}</div><div style="text-align:right"><h3>Devis n° ${esc(v.num)}</h3>Date : ${esc(fdateL(v.date))}<br>Valable ${esc(S.validite)} jours</div></div>`;
+  const avant=v.photoAvant?await blob(v.photoAvant):'',apres=v.photoApres?await blob(v.photoApres):'';
+  $('doc').innerHTML=`<div class="fhead noprint" style="max-width:800px;margin:0 auto 10px;background:#e9ecf1;border:0"><h2>Aperçu du devis</h2><button class="btn ghost" id="docClose">Fermer</button><button class="btn" id="docPrint">PDF / Imprimer</button></div>
+  <div class="page">${head}
+   <div class="blocks"><div><h4>Client</h4><b>${esc(cur.nom||'')}</b><br>${esc(cur.adresse)}<br>${esc(cur.tel)}${cur.email?'<br>'+esc(cur.email):''}</div>
+   <div><h4>Votre interlocuteur</h4><b>${esc(S.prenom)} ${esc(S.nom)}</b><br>${esc(S.tel)}<br>${esc(S.mail)}</div></div>
+   ${v.objet?`<p><b>Objet :</b> ${esc(v.objet)}</p>`:''}
+   <table class="dt"><thead><tr><th>Désignation</th><th class="n">Qté</th><th class="n">PU HT</th><th class="n">TVA</th><th class="n">Total HT</th></tr></thead><tbody>
+   ${v.lignes.map(l=>`<tr><td>${esc(l.d)}</td><td class="n">${esc(String(l.q).replace('.',','))} ${esc(l.u)}</td><td class="n">${eur(l.p)}</td><td class="n">${esc(String(l.t).replace('.',','))} %</td><td class="n">${eur((+l.q||0)*(+l.p||0))}</td></tr>`).join('')}
+   </tbody></table>
+   <div class="dtot"><div><span>Total HT</span><span>${eur(tot.ht)}</span></div>${Object.entries(tvaRates).map(([t,m])=>`<div><span>TVA ${String(t).replace('.',',')} %</span><span>${eur(m)}</span></div>`).join('')}<div class="big"><span>Total TTC</span><span>${eur(tot.ttc)}</span></div></div>
+   ${v.delai?`<p><b>Délai d’exécution :</b> ${esc(v.delai)}</p>`:''}
+   <p><b>Modalités de paiement :</b></p>
+   <table class="dt"><tbody>${ech.parts.map(([pc,lab],i)=>`<tr><td>${esc(lab)}${i===0&&ech.parts.length>1?` – exigible au plus tôt ${esc(payFrom)}`:''}</td><td class="n">${pc} %</td><td class="n">${eur(tot.ttc*pc/100)}</td></tr>`).join('')}</tbody></table>
+   <p style="font-size:12px">Contrat conclu hors établissement : aucun paiement ne peut être exigé ni reçu avant l’expiration d’un délai de 7 jours à compter de la signature. Le client dispose d’un délai de rétractation de 14 jours (formulaire joint en dernière page).${v.anticipe?' À la demande expresse du client, les travaux pourront débuter avant la fin de ce délai ; en cas de rétractation, il réglera le montant correspondant au service fourni jusqu’à sa rétractation.':''}</p>
+   <div class="sigbox"><div><b>Le client</b><br><small>Date et signature, précédées de « Bon pour accord »</small><br>${v.signature?`<small>Bon pour accord – signé le ${esc(fdateL(v.signeLe))}</small><br><img src="${esc(v.signature)}" alt="Signature du client">`:''}</div>
+   <div><b>Pour ${esc(S.societe)}</b><br>${esc(S.prenom)} ${esc(S.nom)}</div></div>
+   ${foot}</div>
+  ${avant||apres?`<div class="page">${head}<h3 style="margin-bottom:10px">Avant / après</h3><div class="ba"><div>${avant?`<img src="${esc(avant)}" alt="Avant"><h4>Aujourd’hui (photo réelle)</h4>`:''}</div><div>${apres?`<img src="${esc(apres)}" alt="Simulation"><h4>Simulation du résultat</h4>`:''}</div></div>
+   <p style="font-size:11px;color:#5b6577;margin-top:12px">Simulation non contractuelle, fournie à titre indicatif. Le rendu final dépend de l’état du support et des conditions de chantier.</p>${foot}</div>`:''}
+  <div class="page">${head}<h3>Droit de rétractation</h3>
+   <p>Vous pouvez vous rétracter de ce contrat, sans donner de motif, dans un délai de 14 jours à compter du jour de sa conclusion (signature du devis). Pour l’exercer, il suffit de nous adresser avant l’expiration de ce délai le formulaire ci-dessous, ou toute autre déclaration dénuée d’ambiguïté, par courrier ou par e-mail. En cas de rétractation, les sommes éventuellement versées vous sont remboursées au plus tard 14 jours après réception de votre demande.</p>
+   ${v.anticipe?'<p>Vous avez demandé que les travaux commencent avant la fin du délai de rétractation. Si vous vous rétractez après ce début, vous paierez un montant proportionnel aux travaux réalisés jusqu’à votre rétractation.</p>':''}
+   <div class="cut">✂ Formulaire de rétractation – à compléter et renvoyer uniquement si vous souhaitez vous rétracter du contrat</div>
+   <p>À l’attention de ${esc(S.societe)}, ${esc(S.adresse||S.agence)}${S.mailSociete?', '+esc(S.mailSociete):''} :</p>
+   <p>Je/nous (*) vous notifie/notifions (*) par la présente ma/notre (*) rétractation du contrat portant sur la prestation de services ci-dessous :</p>
+   <p>Devis n° ${esc(v.num)} – ${esc(v.objet||'travaux')}</p>
+   <p>Commandé le (*) :</p><div class="field"></div>
+   <p>Nom du (des) consommateur(s) :</p><div class="field"></div>
+   <p>Adresse du (des) consommateur(s) :</p><div class="field"></div>
+   <p>Signature du (des) consommateur(s) :</p><div class="field" style="height:50px"></div>
+   <p>Date :</p><div class="field"></div>
+   <p style="font-size:11px">(*) Rayez la mention inutile.</p>${foot}</div>`;
+  $('doc').classList.add('open');$('doc').scrollTop=0;
+  $('docClose').onclick=()=>$('doc').classList.remove('open');
+  $('docPrint').onclick=()=>{try{window.print()}catch(e){toast('Impression indisponible : utilise Partager > Imprimer dans Safari')}};
+}
+
+/* Signature */
+const cv=$('sigCv');let drawing=false,signed=false,ctx;
+function openSig(){
+  $('sigPad').classList.add('open');
+  const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+  cv.width=r.width*dpr;cv.height=r.height*dpr;ctx=cv.getContext('2d');ctx.scale(dpr,dpr);ctx.lineWidth=2.5;ctx.lineCap='round';ctx.strokeStyle='#14213d';signed=false;
+}
+const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+cv.addEventListener('pointerdown',e=>{drawing=true;cv.setPointerCapture(e.pointerId);const[x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y)});
+cv.addEventListener('pointermove',e=>{if(!drawing)return;const[x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke();signed=true});
+cv.addEventListener('pointerup',()=>drawing=false);
+$('sigClear').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);signed=false};
+$('sigCancel').onclick=()=>$('sigPad').classList.remove('open');
+$('sigOk').onclick=async()=>{
+  if(!signed){toast('Le client doit signer dans le cadre');return}
+  dvCur.signature=cv.toDataURL('image/png');dvCur.signeLe=today();dvCur.statut='signe';
+  saveDevis();cur.statut='signe';cur.relance='';persist();
+  $('sigPad').classList.remove('open');await showDoc();await redrawDv();
+  toast('Devis signé. Pense à remettre un exemplaire au client (PDF / Imprimer).');
+};
+
+/* =================== Recherche =================== */
+let qt,qn=0,lastRes=[];
+$('q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(search,300)});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(qt);search()}});
+async function search(){
+  const q=$('q').value.trim(),n=++qn;
+  if(q.length<3){$('res').innerHTML='';return}
+  const low=q.toLowerCase();
+  const mine=Object.values(D.houses).filter(h=>(h.adresse+' '+h.nom+' '+h.devis.map(d=>d.num).join(' ')).toLowerCase().includes(low)).slice(0,5)
+    .map(h=>({lat:h.lat,lng:h.lng,label:h.adresse||'Sans adresse',sub:'Déjà notée · '+SMAP[h.statut].l+(h.nom?' · '+h.nom:''),id:h.id}));
+  let ext=[];
+  const c=map.getCenter(),qq=encodeURIComponent(q);
+  for(const u of[`https://data.geopf.fr/geocodage/search?q=${qq}&limit=5&lat=${c.lat}&lon=${c.lng}`,`https://api-adresse.data.gouv.fr/search/?q=${qq}&limit=5&lat=${c.lat}&lon=${c.lng}`]){
+    try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();ext=(j.features||[]).map(f=>({lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],label:f.properties.label,sub:f.properties.context||''}));break}catch(e){}
+  }
+  if(n!==qn)return;
+  lastRes=[...mine,...ext];
+  $('res').innerHTML=lastRes.length?lastRes.map((r,i)=>`<button data-i="${i}">${esc(r.label)}<small>${esc(r.sub)}</small></button>`).join(''):'<button disabled>Aucune adresse trouvée</button>';
+}
+$('res').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-i]');if(!b)return;
+  const r=lastRes[+b.dataset.i];
+  $('res').innerHTML='';$('q').value='';$('q').blur();
+  if(r.id){map.setView([r.lat,r.lng],19);setTimeout(()=>openHouse(r.id),300);return}
+  const pt=L.latLng(r.lat,r.lng);
+  map.setView(pt,19);
+  const near=Object.values(D.houses).find(h=>dist(h,pt)<15);
+  if(near){setTimeout(()=>openHouse(near.id),300);return}
+  let p=null;
+  for(let t=0;t<16&&!p;t++){await new Promise(z=>setTimeout(z,250));p=findPoly(pt)}
+  if(p){const h=Object.values(D.houses).find(x=>x.bid===p.bid);await openHouse(h?h.id:null,p.getBounds().getCenter(),p.bid)}
+  else await openHouse(null,pt,null);
+  if(cur&&!cur.adresse){cur.adresse=r.label;const t=$('hTitle');if(t)t.textContent=r.label}
+});
+function findPoly(pt){
+  for(const id in polys){
+    const p=polys[id];if(!p.getBounds().pad(0.3).contains(pt))continue;
+    for(const ring of ringsOf(p)){let ins=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const xi=ring[i].lng,yi=ring[i].lat,xj=ring[j].lng,yj=ring[j].lat;if(((yi>pt.lat)!==(yj>pt.lat))&&(pt.lng<(xj-xi)*(pt.lat-yi)/(yj-yi)+xi))ins=!ins}if(ins)return p}
+  }
+  let best=null,bd=20;
+  for(const id in polys){const d=dist(polys[id].getBounds().getCenter(),pt);if(d<bd){bd=d;best=polys[id]}}
+  return best;
+}
+
+/* =================== À faire =================== */
+function dist(a,b){const R=6371e3,t=Math.PI/180,dl=(b.lat-a.lat)*t,dg=(b.lng-a.lng)*t;const x=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function todo(){
+  const t=today();
+  return Object.values(D.houses).filter(h=>['absent','futur','rdv','repere','devis'].includes(h.statut)&&(h.statut==='repere'||(h.relance&&h.relance<=t)||(h.statut==='absent'&&!h.relance)));
+}
+function fmtD(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(1).replace('.',',')+' km'}
+$('bTodo').onclick=()=>{
+  const all=todo();
+  const dv=all.filter(h=>h.statut==='devis');
+  let list=all.filter(h=>h.statut!=='devis');
+  if(me)list.sort((a,b)=>dist(me,a)-dist(me,b));else list.sort((a,b)=>(a.relance||'').localeCompare(b.relance||''));
+  const up=Object.values(D.houses).filter(h=>h.statut==='rdv'&&h.relance>=today()).sort((a,b)=>(a.relance+a.heure).localeCompare(b.relance+b.heure));
+  openPanel(`<div class="grab"></div><h2>À faire</h2>
+  <div class="lab">Devis à relancer</div>
+  ${dv.length?dv.map(item).join(''):'<p class="empty">Aucun devis à relancer aujourd’hui.</p>'}
+  <div class="lab">Portes à faire ou à refaire${me?' · les plus proches d’abord':''}</div>
+  ${list.length?list.map(item).join(''):'<p class="empty">Rien en attente.</p>'}
+  <div class="lab">Prochains RDV</div>
+  ${up.length?up.map(item).join(''):'<p class="empty">Aucun RDV à venir.</p>'}
+  <div class="acts"><button class="btn ghost" data-close>Fermer</button></div>`);
+};
+function item(h){
+  const s=SMAP[h.statut];
+  return `<button class="item" data-id="${esc(h.id)}"><span class="dot" style="background:${s.c}"></span><span>${esc(h.adresse||'Sans adresse')}<small>${esc(s.l)}${h.relance?' · '+esc(fdate(h.relance))+(h.heure?' '+esc(h.heure):''):''}${h.nom?' · '+esc(h.nom):''}</small></span>${me?`<span class="km">${fmtD(dist(me,h))}</span>`:''}</button>`;
+}
+const PN=$('panel');
+PN.addEventListener('click',e=>{
+  const it=e.target.closest('.item');
+  if(it){const h=D.houses[it.dataset.id];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(h.id),350);return}
+  if(e.target.closest('[data-close]'))closePanel();
+  const id=e.target.id;
+  if(id==='bExp')exportData();
+  if(id==='bImp')$('fImport').click();
+  if(id==='bOsm'){map.removeLayer(base);base=osm;osm.addTo(map);closePanel()}
+  if(id==='bSet')openSettings(false);
+  if(id==='setSave')saveSettings();
+  if(id==='catAdd'){keepSettings();D.settings.catalogue.push({d:'',u:'u',p:0,t:10});drawSettings()}
+  const cd=e.target.closest('[data-cdel]');if(cd){keepSettings();D.settings.catalogue.splice(+cd.dataset.cdel,1);drawSettings()}
+});
+function openPanel(html){if(!$('dv').classList.contains('open'))closeSheet();PN.innerHTML=html;PN.classList.add('open');PN.scrollTop=0;$('veil').classList.add('show')}
+function closePanel(){PN.classList.remove('open');PN.style.zIndex='';if(!cur)$('veil').classList.remove('show')}
+
+/* =================== Réglages entreprise & tarifs =================== */
+const SET_FIELDS=[['societe','Société'],['forme','Forme juridique'],['agence','Agence'],['adresse','Adresse de l’agence'],['siret','SIRET'],['tva','N° TVA'],['rcs','RCS (voir Kbis)'],['decennale','Assurance décennale (assureur, n°)'],['zone','Couverture géographique de l’assurance'],['mediateur','Médiateur de la consommation (nom, site)'],['mailSociete','E-mail de la société (rétractation)'],['prenom','Ton prénom'],['nom','Ton nom'],['tel','Ton téléphone'],['mail','Ton e-mail'],['validite','Validité des devis (jours)']];
+function openSettings(fromDevis){drawSettings();if(fromDevis){PN.style.zIndex='2100';PN.classList.add('open')}}
+function drawSettings(){
+  const S=D.settings;
+  openPanel(`<div class="grab"></div><h2>Entreprise et tarifs</h2>
+  <p class="sub">Ces informations apparaissent sur tes devis. Complète les champs vides avec ton Kbis.</p>
+  <div class="lab">Tes prestations (prix HT)</div>
+  ${S.catalogue.map((c,i)=>`<div class="ln" data-ci="${i}"><input data-c="d" value="${esc(c.d)}" placeholder="Désignation"><div class="g"><div><label>Unité</label><input data-c="u" value="${esc(c.u)}"></div><div><label>PU HT (€)</label><input data-c="p" type="number" step="any" inputmode="decimal" value="${esc(c.p)}"></div><div><label>TVA</label><select data-c="t">${[5.5,10,20].map(t=>`<option value="${t}"${+c.t===t?' selected':''}>${String(t).replace('.',',')} %</option>`).join('')}</select></div><div style="display:grid;align-items:end"><button class="x" data-cdel="${i}">Retirer</button></div></div></div>`).join('')}
+  <button class="btn ghost" id="catAdd" style="width:100%">+ Ajouter une prestation</button>
+  <div class="lab">Entreprise et interlocuteur</div>
+  ${SET_FIELDS.map(([k,l])=>`<label class="sub" style="display:block;margin:10px 0 4px">${esc(l)}</label><input data-s="${k}" value="${esc(S[k])}">`).join('')}
+  <div class="acts"><button class="btn" id="setSave">Enregistrer</button><button class="btn ghost" data-close>Fermer</button></div>`);
+}
+function keepSettings(){
+  const S=D.settings;
+  PN.querySelectorAll('[data-s]').forEach(i=>S[i.dataset.s]=i.dataset.s==='validite'?(parseInt(i.value)||30):i.value.trim());
+  PN.querySelectorAll('[data-ci]').forEach(el=>{const c=S.catalogue[+el.dataset.ci];el.querySelectorAll('[data-c]').forEach(i=>{const f=i.dataset.c;c[f]=(f==='d'||f==='u')?i.value:(parseFloat(String(i.value).replace(',','.'))||0)})});
+}
+async function saveSettings(){keepSettings();save();closePanel();toast('Réglages enregistrés');if($('dv').classList.contains('open'))await redrawDv()}
+
+/* =================== Stats =================== */
+$('bStats').onclick=()=>{
+  const all=Object.values(D.houses);
+  const from=n=>addDays(-n+1);
+  const per=days=>{const f=from(days);const seen=new Set();let rdv=0;for(const h of all)for(const x of h.hist)if(x.d>=f){if(!['repere','stop'].includes(x.s))seen.add(h.id+x.d);if(x.s==='rdv')rdv++}return{portes:seen.size,rdv}};
+  const dvs=all.flatMap(h=>h.devis);
+  const m30=from(30);
+  const env30=dvs.filter(d=>(d.envoyeLe||d.signeLe||'')>=m30).length;
+  const sig30=dvs.filter(d=>d.statut==='signe'&&d.signeLe>=m30);
+  const ca30=sig30.reduce((s,d)=>s+devisTotal(d).ttc,0);
+  const caTot=dvs.filter(d=>d.statut==='signe').reduce((s,d)=>s+devisTotal(d).ttc,0);
+  const d=per(1),w=per(7),m=per(30);
+  const ouvertes=all.filter(h=>['rdv','devis','signe','futur','aucun','refus'].includes(h.statut)).length;
+  const gagnes=all.filter(h=>['rdv','devis','signe'].includes(h.statut)).length;
+  const taux=ouvertes?Math.round(gagnes/ouvertes*100):0;
+  const envTot=dvs.filter(x=>x.statut!=='brouillon').length,sigTot=dvs.filter(x=>x.statut==='signe').length;
+  const cnt={};for(const h of all)cnt[h.statut]=(cnt[h.statut]||0)+1;
+  const max=Math.max(1,...Object.values(cnt));
+  const bes={};for(const h of all.filter(h=>['rdv','devis','signe'].includes(h.statut)))for(const b of h.besoins)bes[b]=(bes[b]||0)+1;
+  const bmax=Math.max(1,...Object.values(bes));
+  openPanel(`<div class="grab"></div><h2>Stats</h2>
+  <div class="kpis"><div class="kpi"><b>${eur(ca30).replace(',00','')}</b><span>signé sur 30 jours</span></div><div class="kpi"><b>${sig30.length}</b><span>signatures sur 30 jours</span></div><div class="kpi"><b>${envTot?Math.round(sigTot/envTot*100):0} %</b><span>devis → signés</span></div></div>
+  <div class="kpis" style="margin-top:8px"><div class="kpi"><b>${taux} %</b><span>portes ouvertes → RDV</span></div><div class="kpi"><b>${w.rdv}</b><span>RDV sur 7 jours</span></div><div class="kpi"><b>${env30}</b><span>devis envoyés sur 30 jours</span></div></div>
+  <div class="lab">Aujourd’hui : ${d.portes} passages, ${d.rdv} RDV · 30 jours : ${m.portes} passages, ${m.rdv} RDV · total signé : ${eur(caTot)}</div>
+  <div class="lab">Toutes les maisons par statut</div>
+  <div class="bars">${STATUTS.map(s=>`<div class="r"><span>${esc(s.l)}</span><span class="t"><i style="width:${(cnt[s.k]||0)/max*100}%;background:${s.c}"></i></span><span class="n">${cnt[s.k]||0}</span></div>`).join('')}</div>
+  <div class="lab">Besoins qui mènent au RDV</div>
+  ${Object.keys(bes).length?`<div class="bars">${Object.entries(bes).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="r"><span>${esc(k)}</span><span class="t"><i style="width:${v/bmax*100}%;background:#1f9d55"></i></span><span class="n">${v}</span></div>`).join('')}</div>`:'<p class="empty">Coche les besoins sur tes RDV pour voir ce qui convertit le mieux.</p>'}
+  <div class="acts"><button class="btn ghost" data-close>Fermer</button></div>`);
+};
+
+/* =================== Menu & sauvegarde =================== */
+$('bMenu').onclick=()=>openPanel(`<div class="grab"></div><h2>Menu</h2>
+  <div class="acts"><button class="btn wide" id="bSet">Entreprise et tarifs des devis</button></div>
+  <div class="lab">Sauvegarde</div>
+  <p class="sub">Tes maisons, photos et devis sont enregistrés sur ce téléphone, dans ce navigateur. Exporte une copie chaque semaine : l’export contient aussi les photos et les PDF.</p>
+  <p class="sub">${Object.keys(D.houses).length} maisons enregistrées.</p>
+  <div class="acts"><button class="btn" id="bExp">Exporter</button><button class="btn ghost" id="bImp">Importer</button></div>
+  <div class="acts"><button class="btn ghost" id="bOsm">Fond OpenStreetMap</button><button class="btn ghost" data-close>Fermer</button></div>`);
+async function exportData(){
+  toast('Préparation de la sauvegarde…');
+  const blobs={};
+  for(const h of Object.values(D.houses))for(const k of[...h.photos,...h.pdfs.map(f=>f.id)]){const v=await blob(k);if(v)blobs[k]=v}
+  const out={version:2,houses:D.houses,settings:D.settings,seq:D.seq,blobs};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='prospection-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  toast('Fichier de sauvegarde téléchargé');
+}
+$('fImport').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    const houses=data.version?data.houses:data;let n=0;
+    for(const [k,v] of Object.entries(houses||{})){if(v&&typeof v.lat==='number'&&typeof v.lng==='number'&&SMAP[v.statut]){v.besoins=v.besoins||[];v.hist=v.hist||[];v.photos=v.photos||[];v.devis=v.devis||[];v.pdfs=v.pdfs||[];D.houses[k]=v;n++}}
+    if(data.version){if(data.settings)D.settings=Object.assign(D.settings,data.settings);D.seq=Math.max(D.seq||0,data.seq||0);for(const [k,v] of Object.entries(data.blobs||{})){await store.set(k,v);cache[k]=v}}
+    save();render();closePanel();toast(n+' maisons importées');
+  }catch(err){toast('Fichier illisible')}
+  e.target.value='';
+};
+
+/* =================== GPS et alertes =================== */
+let meMk=null,watching=false;
+$('bLoc').onclick=()=>{
+  if(!navigator.geolocation){toast('GPS indisponible sur ce navigateur');return}
+  follow=!follow;$('bLoc').classList.toggle('on',follow);
+  if(me&&follow)map.setView([me.lat,me.lng],Math.max(map.getZoom(),18));
+  if(!watching)startWatch();
+};
+function startWatch(){
+  watching=true;
+  navigator.geolocation.watchPosition(p=>{
+    me={lat:p.coords.latitude,lng:p.coords.longitude};
+    if(!meMk)meMk=L.marker([me.lat,me.lng],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18]}),interactive:false,zIndexOffset:1000}).addTo(map);
+    else meMk.setLatLng([me.lat,me.lng]);
+    if(follow)map.panTo([me.lat,me.lng]);
+    near();
+  },err=>{watching=false;follow=false;$('bLoc').classList.remove('on');toast(err.code===1?'Autorise la localisation pour ce site dans les réglages du téléphone':'Position GPS introuvable')},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+function near(){
+  const now=Date.now();
+  for(const h of todo()){
+    if(['rdv','devis'].includes(h.statut))continue;
+    if(dist(me,h)<60&&(!alerted[h.id]||now-alerted[h.id]>2*3600e3)){
+      alerted[h.id]=now;
+      toast(`Tu passes devant : ${esc(h.adresse||'maison notée')} · ${esc(SMAP[h.statut].l)}${h.note?' — '+esc(h.note.slice(0,60)):''}`,h.id);
+      try{navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}
+      break;
+    }
+  }
+}
+
+/* Écran toujours allumé */
+let wake=null,wakeOn=false;
+async function getWake(){try{wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}catch(e){wakeOn=false;$('bWake').classList.remove('on');toast('Ce téléphone refuse de garder l’écran allumé')}}
+$('bWake').onclick=async()=>{
+  if(!('wakeLock' in navigator)){toast('Fonction non disponible sur ce navigateur : mets la mise en veille sur « jamais » dans les réglages pendant ta tournée.');return}
+  wakeOn=!wakeOn;$('bWake').classList.toggle('on',wakeOn);
+  if(wakeOn){await getWake();if(wakeOn)toast('Écran toujours allumé : pense au chargeur')}else if(wake){wake.release();wake=null}
+};
+document.addEventListener('visibilitychange',()=>{if(wakeOn&&!wake&&document.visibilityState==='visible')getWake()});
+
+/* Toast */
+let tt;
+function toast(html,id){const t=$('toast');t.innerHTML=html;t.dataset.id=id||'';t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),id?7000:3000)}
+$('toast').onclick=()=>{const id=$('toast').dataset.id;$('toast').classList.remove('show');if(id&&D.houses[id])openHouse(id)};
+
+render();hint();loadBuildings();
+if(navigator.geolocation)startWatch();
+}
+</script>
+</body>
+</html>

@@ -285,6 +285,12 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
 .yt{position:relative;height:10px;border-radius:6px;background:var(--soft);overflow:hidden}
 .yt i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
 .yt em{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.4}
+.dbox{border-radius:14px;padding:10px 10px 12px;margin-top:12px;border:1px solid var(--line)}
+.dbox.rdvb{background:color-mix(in srgb,#1f9d55 10%,var(--card));border-color:color-mix(in srgb,#1f9d55 35%,transparent)}
+.dbox.relb{background:color-mix(in srgb,#f28c28 10%,var(--card));border-color:color-mix(in srgb,#f28c28 35%,transparent)}
+.dbox .dt{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-bottom:8px}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;display:block;width:100%;height:48px;text-align:center}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:center}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -401,7 +407,8 @@ try{const raw=localStorage.getItem(KEY);if(raw)D=Object.assign(D,JSON.parse(raw)
 D.settings=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS)),D.settings||{});
 D.settings.remu=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS.remu)),D.settings.remu||{});
 D.settings.scripts=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS.scripts)),D.settings.scripts||{});
-for(const h of Object.values(D.houses)){h.ventes=h.ventes||[];h.besoins=h.besoins||[];h.hist=h.hist||[];h.photos=h.photos||[];h.devis=h.devis||[];h.pdfs=h.pdfs||[]}
+const migRdv=h=>{if(h.statut==='rdv'&&h.relance&&!h.rdvDate){h.rdvDate=h.relance;h.rdvHeure=h.heure||'';h.relance='';h.heure=''}};
+for(const h of Object.values(D.houses)){migRdv(h);h.ventes=h.ventes||[];h.besoins=h.besoins||[];h.hist=h.hist||[];h.photos=h.photos||[];h.devis=h.devis||[];h.pdfs=h.pdfs||[]}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('Impossible d’enregistrer sur ce téléphone (stockage plein ou bloqué).')}};
 let hidden=new Set();
 let me=null,follow=false,alerted={};
@@ -498,7 +505,7 @@ $('legend').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const k=b
 /* =================== Fiche maison =================== */
 let cur=null,newBlobs=[];
 const PN=$('panel');
-function blank(latlng,bid){return{ventes:[],id:uid('h'),lat:latlng.lat,lng:latlng.lng,bid:bid||null,statut:'',besoins:[],nom:'',tel:'',email:'',note:'',relance:'',heure:'',adresse:'',hist:[],photos:[],devis:[],pdfs:[],isNew:true}}
+function blank(latlng,bid){return{ventes:[],id:uid('h'),lat:latlng.lat,lng:latlng.lng,bid:bid||null,statut:'',besoins:[],nom:'',tel:'',email:'',note:'',relance:'',heure:'',rdvDate:'',rdvHeure:'',adresse:'',hist:[],photos:[],devis:[],pdfs:[],isNew:true}}
 let sheetTab='visite';
 function setMode(m){SH.classList.toggle('peek',m==='peek');SH.classList.toggle('open',m==='full');$('veil').classList.toggle('show',m==='full'||PN.classList.contains('open'));if(m==='full'&&cur&&!cur.isNew){}}
 async function openHouse(id,latlng,bid,opts={}){
@@ -526,13 +533,13 @@ function chantierProche(h){
 function devisTotal(dv){let ht=0,tva=0;for(const l of dv.lignes){const t=(+l.q||0)*(+l.p||0);ht+=t;tva+=t*(+l.t||0)/100}return{ht,tva,ttc:ht+tva}}
 async function drawSheet(){
   const h=cur;const ch=chantierProche(h);const T=sheetTab;
-  const sms=h.tel&&h.relance&&h.heure?smsLink(h.tel,`Bonjour${h.nom?' M. / Mme '+h.nom:''}, je vous confirme notre rendez-vous le ${fdateL(h.relance)} à ${h.heure.replace(':','h')}. ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}.`):'';
+  const sms=h.tel&&h.rdvDate&&h.rdvHeure?smsLink(h.tel,`Bonjour${h.nom?' M. / Mme '+h.nom:''}, je vous confirme notre rendez-vous le ${fdateL(h.rdvDate)} à ${h.rdvHeure.replace(':','h')}. ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}.`):'';
   const sc=D.settings.scripts||{};
   const lines=h.besoins.filter(b=>sc[b]&&(sc[b].a||sc[b].o)).map(b=>`<p><b>${esc(b)}</b><br>${esc(sc[b].a)}</p>${sc[b].o?`<p class="sub" style="white-space:pre-line">${esc(sc[b].o)}</p>`:''}`);
   if(ch)lines.unshift(`<p><b>Effet chantier</b><br>« Nous refaisons la maison de vos voisins au ${esc((ch.h.adresse||'').split(',')[0])}. Tant qu’on est dans le secteur, je peux regarder la vôtre ? »</p>`);
   const avis=h.statut==='signe'&&h.tel?(D.settings.avis?`<a class="btn ghost wide gob" style="min-height:50px" href="${smsLink(h.tel,`Bonjour${h.nom?' M. / Mme '+h.nom:''}, merci pour votre confiance ! Si vous êtes satisfait, un petit avis nous aiderait beaucoup : ${D.settings.avis} — ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}`)}">Demander un avis Google</a>`:'<p class="sub">Ajoute ton lien d’avis Google dans Menu → Entreprise et tarifs pour le demander en un geste.</p>'):'';
   const vht=(h.ventes||[]).filter(v=>!v.annule).reduce((a,v)=>a+venteHT(v),0);
-  const sub=h.isNew?'Nouvelle maison · touche un statut pour l’enregistrer':`${esc(SMAP[h.statut]?.l||'')}${vht?' · '+eur(vht)+' HT':''} · dernier passage ${esc(fdate(h.hist.at(-1)?.d)||'—')}`;
+  const sub=h.isNew?'Nouvelle maison · touche un statut pour l’enregistrer':`${esc(SMAP[h.statut]?.l||'')}${vht?' · '+eur(vht)+' HT':''}${h.rdvDate?' · RDV '+esc(fdateL(h.rdvDate))+(h.rdvHeure?' '+esc(h.rdvHeure):''):''}${h.relance?' · relance '+esc(fdate(h.relance)):''}`;
   let body='';
   if(T==='visite'){
     const thumbs=await Promise.all(h.photos.map(async k=>`<img src="${esc(await blob(k)||'')}" data-ph="${esc(k)}" alt="Photo">`));
@@ -549,10 +556,13 @@ async function drawSheet(){
     <div class="lab">Contact</div>
     <div class="row"><input id="iNom" placeholder="Nom" value="${esc(h.nom)}" autocomplete="off"><input id="iTel" placeholder="Téléphone" inputmode="tel" value="${esc(h.tel)}"></div>
     <input id="iMail" placeholder="E-mail (pour le devis)" inputmode="email" value="${esc(h.email||'')}" style="margin-top:8px">
-    <div class="lab">Date et heure de RDV ou de relance</div>
+    <div class="dbox rdvb"><div class="dt"><span class="dot" style="background:#1f9d55"></span>Rendez-vous</div>
+    <div class="row"><input id="iRdvD" type="date" value="${esc(h.rdvDate||'')}"><input id="iRdvH" type="time" value="${esc(h.rdvHeure||'')}"></div>
+    ${h.rdvDate?`<div class="acts"><button class="btn ghost wide" id="bCalR">Ajouter à l’agenda</button>${sms?`<a class="btn ghost wide gob" style="min-height:50px" href="${sms}">SMS de confirmation</a>`:''}<button class="btn ghost" id="bRdvX">Effacer</button></div>`:'<p class="sub" style="margin:6px 0 0">Indique une date : la maison passe en « RDV pris ».</p>'}</div>
+    <div class="dbox relb"><div class="dt"><span class="dot" style="background:#f28c28"></span>Relance (rappel, repassage)</div>
     <div class="row"><input id="iRel" type="date" value="${esc(h.relance)}"><input id="iHeure" type="time" value="${esc(h.heure||'')}"></div>
     <div class="quick"><button data-d="0">Ce soir</button><button data-d="2">+2 j</button><button data-d="3">+3 j</button><button data-d="7">+1 sem.</button><button data-d="30">+1 mois</button><button data-d="90">+3 mois</button><button data-d="180">+6 mois</button></div>
-    <div class="acts"><button class="btn ghost wide" id="bCal">Ajouter à l’agenda</button>${sms?`<a class="btn ghost wide gob" style="min-height:50px" href="${sms}">SMS de confirmation</a>`:''}</div>
+    ${h.relance?'<div class="acts"><button class="btn ghost wide" id="bCal">Ajouter à l’agenda</button><button class="btn ghost" id="bRelX">Effacer</button></div>':''}</div>
     ${avis?`<div class="acts">${avis}</div>`:''}
     <div class="lab">Y aller, voir la maison</div>
     <div class="go">
@@ -601,7 +611,7 @@ SH.addEventListener('click',async e=>{
   const nd=e.target.closest('.need');
   if(nd){keepInputs();const b=nd.dataset.b;cur.besoins=cur.besoins.includes(b)?cur.besoins.filter(x=>x!==b):[...cur.besoins,b];autosave();await redraw();return}
   const q=e.target.closest('.quick button');
-  if(q){$('iRel').value=addDays(+q.dataset.d);keepInputs();autosave();toast('Date enregistrée : '+fdateL($('iRel').value));return}
+  if(q){$('iRel').value=addDays(+q.dataset.d);keepInputs();autosave();toast('Relance le '+fdateL($('iRel').value));await redraw();return}
   const ph=e.target.closest('[data-ph]');
   if(ph){showPhoto(ph.dataset.ph);return}
   const dv=e.target.closest('[data-dv]');
@@ -617,14 +627,18 @@ SH.addEventListener('click',async e=>{
   if(id==='bMore'){setMode('full');return}
   if(id==='bSrc'){keepInputs();cur.source=cur.source==='agence'?'tape':'agence';if(cur.source==='agence'&&!cur.lead)cur.lead={etat:'contacter',appels:[]};autosave();haptic();toast(cur.source==='agence'?'Origine : lead agence':'Origine : RDV en tape');await redraw();return}
   if(id==='bDel')confirmDel(e.target.closest('button'));
-  if(id==='bCal'){keepInputs();addToCalendar(cur)}
+  if(id==='bCal'){keepInputs();addToCalendar(cur,'relance')}
+  if(id==='bCalR'){keepInputs();addToCalendar(cur,'rdv')}
+  if(id==='bRdvX'){cur.rdvDate='';cur.rdvHeure='';autosave();await redraw();return}
+  if(id==='bRelX'){cur.relance='';cur.heure='';autosave();await redraw();return}
   if(id==='bNewDv'){keepInputs();openDevis(null)}
   if(id==='bVois'){showVoisins(cur)}
   if(id==='bVenteAdd'){openVente({})}
   const ve=e.target.closest('[data-vedit]');if(ve){openVente({vid:ve.dataset.vedit})}
 });
 SH.addEventListener('change',async e=>{
-  if(['iNom','iTel','iMail','iRel','iHeure','iNote'].includes(e.target.id)){keepInputs();autosave();return}
+  if(['iRdvD','iRdvH'].includes(e.target.id)){keepInputs();if(cur.rdvDate&&!['rdv','devis','signe'].includes(cur.statut)){cur.statut='rdv';toast('Statut : RDV pris')}autosave();await redraw();return}
+  if(['iNom','iTel','iMail','iRel','iHeure','iNote'].includes(e.target.id)){keepInputs();autosave();if(e.target.id==='iRel')await redraw();return}
   if(e.target.id==='iPh'){
     keepInputs();const files=[...e.target.files];if(!files.length)return;
     toast('Ajout des photos…');
@@ -656,7 +670,7 @@ async function redraw(){const y=SH.scrollTop;await drawSheet();SH.scrollTop=y}
 function keepInputs(){
   if(!cur)return;const v=id=>$(id);
   if(v('iNom'))cur.nom=v('iNom').value.trim();if(v('iTel'))cur.tel=v('iTel').value.trim();if(v('iMail'))cur.email=v('iMail').value.trim();
-  if(v('iRel'))cur.relance=v('iRel').value;if(v('iHeure'))cur.heure=v('iHeure').value;if(v('iNote'))cur.note=v('iNote').value.trim();
+  if(v('iRdvD'))cur.rdvDate=v('iRdvD').value;if(v('iRdvH'))cur.rdvHeure=v('iRdvH').value;if(v('iRel'))cur.relance=v('iRel').value;if(v('iHeure'))cur.heure=v('iHeure').value;if(v('iNote'))cur.note=v('iNote').value.trim();
 }
 function persist(){
   const old=D.houses[cur.id];
@@ -710,14 +724,15 @@ async function openPdf(k){
 }
 
 /* Agenda (.ics) */
-function addToCalendar(h){
+function addToCalendar(h0,kind){
+  const isR=kind==='rdv';const h=Object.assign({},h0,{relance:isR?h0.rdvDate:h0.relance,heure:isR?h0.rdvHeure:h0.heure});
   if(!h.relance){toast('Choisis d’abord une date (et une heure).');return}
   const icsTxt=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);
   const d=h.relance.replace(/-/g,''),t=(h.heure||'09:00').replace(':','')+'00';
   const end=new Date(h.relance+'T'+(h.heure||'09:00')+':00');end.setHours(end.getHours()+1);
   const p=n=>String(n).padStart(2,'0');
   const e=`${end.getFullYear()}${p(end.getMonth()+1)}${p(end.getDate())}T${p(end.getHours())}${p(end.getMinutes())}00`;
-  const titre=(h.statut==='rdv'?'RDV':h.statut==='devis'?'Relance devis':'Relance')+(h.nom?' '+h.nom:'')+(h.adresse?' – '+h.adresse:'');
+  const titre=(isR?'RDV':h.statut==='devis'?'Relance devis':'Relance')+(h.nom?' '+h.nom:'')+(h.adresse?' – '+h.adresse:'');
   const desc=[h.tel&&'Tél : '+h.tel,h.besoins.length&&'Besoins : '+h.besoins.join(', '),h.note,'Waze : https://waze.com/ul?ll='+h.lat+','+h.lng+'&navigate=yes'].filter(Boolean).join('\n');
   const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Prospection//FR','BEGIN:VEVENT','UID:'+h.id+'-'+d+'@prospection',
     'DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+d+'T'+t,'DTEND:'+e,
@@ -953,7 +968,7 @@ function findPoly(pt){
 function dist(a,b){const R=6371e3,t=Math.PI/180,dl=(b.lat-a.lat)*t,dg=(b.lng-a.lng)*t;const x=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 function todo(){
   const t=today();
-  return Object.values(D.houses).filter(h=>['absent','futur','rdv','repere','devis','lead'].includes(h.statut)&&(h.statut==='repere'||(h.statut==='lead'&&(!h.relance||h.relance<=t))||(h.relance&&h.relance<=t)||(h.statut==='absent'&&!h.relance)));
+  return Object.values(D.houses).filter(h=>['absent','futur','rdv','repere','devis','lead'].includes(h.statut)&&(h.statut==='repere'||(h.statut==='lead'&&(!h.relance||h.relance<=t))||(h.relance&&h.relance<=t)||(h.statut==='absent'&&!h.relance)||(h.statut==='rdv'&&h.rdvDate&&h.rdvDate<t)));
 }
 function fmtD(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(1).replace('.',',')+' km'}
 const showTodo=()=>{
@@ -962,7 +977,7 @@ const showTodo=()=>{
   const leads=Object.values(D.houses).filter(h=>h.statut==='lead').sort((a,b)=>(a.relance||'').localeCompare(b.relance||''));
   let list=all.filter(h=>!['devis','lead'].includes(h.statut));
   if(me)list.sort((a,b)=>dist(me,a)-dist(me,b));else list.sort((a,b)=>(a.relance||'').localeCompare(b.relance||''));
-  const up=Object.values(D.houses).filter(h=>h.statut==='rdv'&&h.relance>=today()).sort((a,b)=>(a.relance+a.heure).localeCompare(b.relance+b.heure));
+  const up=Object.values(D.houses).filter(h=>h.rdvDate&&h.rdvDate>=today()&&!['signe','refus','aucun'].includes(h.statut)).sort((a,b)=>(a.rdvDate+(a.rdvHeure||'')).localeCompare(b.rdvDate+(b.rdvHeure||'')));
   openPanel(`<div class="grab"></div><h2>À faire</h2>
   <div class="acts" style="margin-top:4px"><button class="btn wide" id="bLead" style="background:#e8559a">+ Nouveau lead agence</button></div>
   <div class="lab">Leads à traiter</div>
@@ -986,7 +1001,7 @@ function leadItem(h){
 }
 function item(h){
   const s=SMAP[h.statut];
-  return `<button class="item" data-id="${esc(h.id)}"><span class="dot" style="background:${s.c}"></span><span>${esc(h.adresse||'Sans adresse')}<small>${esc(s.l)}${h.relance?' · '+esc(fdate(h.relance))+(h.heure?' '+esc(h.heure):''):''}${h.nom?' · '+esc(h.nom):''}</small></span>${me?`<span class="km">${fmtD(dist(me,h))}</span>`:''}</button>`;
+  return `<button class="item" data-id="${esc(h.id)}"><span class="dot" style="background:${s.c}"></span><span>${esc(h.adresse||'Sans adresse')}<small>${esc(s.l)}${h.rdvDate?' · RDV '+esc(fdate(h.rdvDate))+(h.rdvHeure?' '+esc(h.rdvHeure):''):''}${h.relance?' · relance '+esc(fdate(h.relance))+(h.heure?' '+esc(h.heure):''):''}${h.statut==='rdv'&&h.rdvDate&&h.rdvDate<today()?' · RDV passé : mets le statut à jour':''}${h.nom?' · '+esc(h.nom):''}</small></span>${me?`<span class="km">${fmtD(dist(me,h))}</span>`:''}</button>`;
 }
 PN.addEventListener('click',e=>{
   const df=e.target.closest('[data-df]');if(df){showDevisList(df.dataset.df);return}
@@ -1004,7 +1019,7 @@ PN.addEventListener('click',e=>{
   const lm=e.target.closest('[data-lmsg]');
   if(lm){const h=D.houses[lm.dataset.lmsg];h.lead=h.lead||{appels:[]};h.lead.appels.push(new Date().toISOString());h.lead.etat='message';h.relance=addDays(1);save();render();haptic();toast(`Appel n°${h.lead.appels.length} noté · rappel programmé demain`);showTodo();return}
   const lr=e.target.closest('[data-lrdv]');
-  if(lr){const h=D.houses[lr.dataset.lrdv];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(h.id,null,null,{tab:'client',full:true});cur.statut='rdv';cur.relance='';cur.heure='';persist();await redraw();toast('Indique la date et l’heure du RDV')},300);return}
+  if(lr){const h=D.houses[lr.dataset.lrdv];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(h.id,null,null,{tab:'client',full:true});cur.statut='rdv';cur.relance='';cur.heure='';cur.rdvDate='';cur.rdvHeure='';persist();await redraw();toast('Indique la date et l’heure du RDV')},300);return}
   if(e.target.id==='bLead'){openLead();return}
   if(e.target.id==='bImpDv'){$('fDevis').click();return}
   const it=e.target.closest('.item');
@@ -1157,7 +1172,7 @@ LB.addEventListener('click',async e=>{
     if(!g){e.target.disabled=false;e.target.textContent='Ajouter le lead';toast('Adresse introuvable : vérifie-la (numéro, rue, code postal)');return}
     const h=blank(L.latLng(g.lat,g.lng),null);
     Object.assign(h,{nom:L2.nom,tel:L2.tel,email:L2.email||'',adresse:g.label,note:L2.note,source:'agence',lead:{etat:L2.etat,appels:L2.etat==='message'?[new Date().toISOString()]:[]}});
-    if(L2.etat==='rdv'){h.statut='rdv';h.relance=L2.date;h.heure=L2.heure||''}else{h.statut='lead';h.relance=L2.etat==='message'?addDays(1):today()}
+    if(L2.etat==='rdv'){h.statut='rdv';h.rdvDate=L2.date;h.rdvHeure=L2.heure||'';h.relance=''}else{h.statut='lead';h.relance=L2.etat==='message'?addDays(1):today()}
     const near0=Object.values(D.houses).find(x=>dist(x,g)<15);if(near0){h.id=near0.id;h.hist=near0.hist;h.photos=near0.photos;h.devis=near0.devis;h.pdfs=near0.pdfs;h.ventes=near0.ventes;h.bid=near0.bid;h.lat=near0.lat;h.lng=near0.lng}
     if(near0){h.photos=[...(near0.photos||[])];h.pdfs=[...(near0.pdfs||[])]}
     for(const f of L2.files){if(f.t==='photo')h.photos.push(f.k);else h.pdfs.push({id:f.k,name:f.n,date:today()})}
@@ -1505,7 +1520,7 @@ $('fImport').onchange=async e=>{
   try{
     const data=JSON.parse(await f.text());
     const houses=data.version?data.houses:data;let n=0;
-    for(const [k,v] of Object.entries(houses||{})){if(v&&typeof v.lat==='number'&&typeof v.lng==='number'&&SMAP[v.statut]){v.ventes=v.ventes||[];v.besoins=v.besoins||[];v.hist=v.hist||[];v.photos=v.photos||[];v.devis=v.devis||[];v.pdfs=v.pdfs||[];D.houses[k]=v;n++}}
+    for(const [k,v] of Object.entries(houses||{})){if(v&&typeof v.lat==='number'&&typeof v.lng==='number'&&SMAP[v.statut]){migRdv(v);v.ventes=v.ventes||[];v.besoins=v.besoins||[];v.hist=v.hist||[];v.photos=v.photos||[];v.devis=v.devis||[];v.pdfs=v.pdfs||[];D.houses[k]=v;n++}}
     if(data.version){if(data.settings)D.settings=Object.assign(D.settings,data.settings);D.seq=Math.max(D.seq||0,data.seq||0);for(const [k,v] of Object.entries(data.blobs||{})){await store.set(k,v);cache[k]=v}}
     save();render();closePanel();toast(n+' maisons importées');
   }catch(err){toast('Fichier illisible')}
@@ -1597,7 +1612,7 @@ if(navigator.geolocation)startWatch();
   if(nom&&!cur.nom)cur.nom=nom;if(tel&&!cur.tel)cur.tel=tel;
   const note=P.get('note');if(note)cur.note=cur.note?cur.note+'\n'+note:note;
   if(P.get('source')==='agence'||!isRdv){cur.source='agence';cur.lead=cur.lead||{etat:'contacter',appels:[]}}
-  if(isRdv){cur.relance=date;if(heure.length===5)cur.heure=heure}else if(cur.statut==='lead')cur.relance=today();
+  if(isRdv){cur.rdvDate=date;if(heure.length===5)cur.rdvHeure=heure}else if(cur.statut==='lead')cur.relance=today();
   persist();await redraw();toast(isRdv?'RDV ajouté':'Lead ajouté : pense à joindre la photo de la fiche (onglet Visite)');
 })();
 }

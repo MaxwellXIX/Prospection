@@ -304,6 +304,9 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .nrdv .nw{font-size:13px;font-weight:700;color:color-mix(in srgb,#1f9d55 80%,var(--ink))}
 .nrdv .nd{font-size:clamp(20px,6.4vw,26px);font-weight:700;line-height:1.2;margin:2px 0}
 .nrdv .nn{font-size:15px;font-weight:600}
+.nsuj{display:inline-block;margin:6px 0 2px;padding:4px 10px;border-radius:20px;font-size:13px;font-weight:700;background:color-mix(in srgb,#1f9d55 22%,var(--card));color:color-mix(in srgb,#1f9d55 60%,var(--ink))}
+.nsuj.vide{background:var(--soft);color:var(--mute);font-weight:600}
+.rdvrow .rs{font-weight:600;color:color-mix(in srgb,#1f9d55 65%,var(--ink))}
 .nrdv .nb .item{justify-content:center;padding:0;border-radius:12px;font:700 14px Inter,sans-serif;background:var(--soft)}
 .nrdv .nb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
@@ -1018,6 +1021,12 @@ function rdvWhen(h){
 }
 const ville=h=>{const m=(h.adresse||'').match(/\d{5}\s+(.+)$/);return m?m[1]:(h.adresse||'')};
 const rue=h=>(h.adresse||'').replace(/\s*\d{5}\s+.+$/,'');
+function sujet(h){
+  if(h.besoins&&h.besoins.length)return h.besoins.join(', ');
+  const m=(h.note||'').match(/Projet\s*:\s*([^·\n]+)/i);if(m)return m[1].trim();
+  const d=(h.devis||[]).at(-1);if(d&&(d.objet||d.lignes?.[0]?.d))return (d.objet||d.lignes[0].d).split(/\s[–-]\s/)[0];
+  const n=(h.note||'').trim();return n?n.split('\n')[0].slice(0,60):'';
+}
 function calPill(h){const d=new Date(h.rdvDate+'T12:00:00');return`<span class="cal"><b>${d.toLocaleDateString('fr-FR',{weekday:'short'})}</b><i>${d.getDate()}</i><em>${d.toLocaleDateString('fr-FR',{month:'short'})}</em></span>`}
 function nextRdvCard(h){
   const d=new Date(h.rdvDate+'T12:00:00'),tel=String(h.tel||'').replace(/\s/g,'');
@@ -1025,11 +1034,12 @@ function nextRdvCard(h){
   return `<div class="nrdv"><div class="nw">${esc(rdvWhen(h))}</div>
   <div class="nd">${esc(big)}${h.rdvHeure?' · '+esc(h.rdvHeure):''}</div>
   <div class="nn">${esc(h.nom||'Client')} · ${esc(ville(h))}${me?' · '+fmtD(dist(me,h)):''}</div>
+  <div class="nsuj${sujet(h)?'':' vide'}">${sujet(h)?esc(sujet(h)):'Sujet à préciser'}</div>
   <div class="sub" style="margin:2px 0 0">${esc(rue(h))}</div>
   <div class="nb"><a class="gob waze" href="https://waze.com/ul?ll=${h.lat},${h.lng}&navigate=yes">Waze</a>${tel?`<a class="gob" href="tel:${esc(tel)}">Appeler</a>`:''}<button class="gob item" data-id="${esc(h.id)}" style="border:1.5px solid var(--line)">Fiche</button></div></div>`;
 }
 function rdvItem(h){
-  return `<button class="item rdvrow" data-id="${esc(h.id)}">${calPill(h)}<span><b class="rh">${esc(h.rdvHeure||'Heure ?')}</b><span class="rn">${esc(h.nom||'Client')}</span><small>${esc(rue(h))}${rue(h)?', ':''}${esc(ville(h))}</small></span>${me?`<span class="km">${fmtD(dist(me,h))}</span>`:''}</button>`;
+  return `<button class="item rdvrow" data-id="${esc(h.id)}">${calPill(h)}<span><b class="rh">${esc(h.rdvHeure||'Heure ?')}</b><span class="rn">${esc(h.nom||'Client')}${sujet(h)?` · <span class="rs">${esc(sujet(h))}</span>`:''}</span><small>${esc(rue(h))}${rue(h)?', ':''}${esc(ville(h))}</small></span>${me?`<span class="km">${fmtD(dist(me,h))}</span>`:''}</button>`;
 }
 function devisItem(h){
   const d=[...h.devis].filter(x=>x.statut==='envoye').sort((a,b)=>(b.envoyeLe||b.date||'').localeCompare(a.envoyeLe||a.date||''))[0]||h.devis.at(-1);

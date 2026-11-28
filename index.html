@@ -265,6 +265,26 @@ input,textarea,select{background:var(--card);color:var(--ink);border-color:var(-
 .src{display:inline-flex;align-items:center;gap:6px;margin-top:6px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:5px 12px;font:600 13px Inter,sans-serif;min-height:34px}
 .src.agence{border-color:#e8559a;background:color-mix(in srgb,#e8559a 16%,var(--card))}
 .src.tape{border-color:#2f9e6e;background:color-mix(in srgb,#2f9e6e 14%,var(--card))}
+.goal{background:color-mix(in srgb,#7b3fe4 10%,var(--card));border:1px solid color-mix(in srgb,#7b3fe4 25%,transparent);border-radius:16px;padding:12px 12px 10px}
+.ghead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ghead span{font-size:13px;font-weight:700;color:var(--mute)}
+.ghead b{font-size:clamp(22px,7vw,28px);color:color-mix(in srgb,#7b3fe4 70%,var(--ink));white-space:nowrap;font-variant-numeric:tabular-nums}
+.gtrack{position:relative;height:16px;border-radius:9px;background:var(--soft);overflow:hidden;margin-top:8px}
+.gtrack i{position:absolute;top:0;bottom:0;left:0}
+.gtrack .f1{background:linear-gradient(90deg,#9b6bff,#7b3fe4)}
+.gtrack .f2{background:linear-gradient(90deg,#f5c84c,#e0a800)}
+.gtrack .tick{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.55;transform:translateX(-1px)}
+.glab{position:relative;height:18px;font-size:11px;color:var(--mute);margin-top:3px}
+.glab span{position:absolute;white-space:nowrap}
+.glab span:first-child{transform:translateX(-50%)}
+.yr{display:grid;grid-template-columns:3em minmax(0,1fr) 5.6em 4.9em;gap:8px;align-items:center;width:100%;border:0;background:none;color:var(--ink);font:13px Inter,sans-serif;padding:5px 4px;border-radius:8px;text-align:left}
+.yr.cur{background:color-mix(in srgb,#1f9d55 14%,var(--card))}
+.yr.yh{font-size:11px;color:var(--mute);font-weight:700;padding-bottom:0}
+.yr .v1,.yr .v2,.yr.yh span:nth-child(3),.yr.yh span:nth-child(4){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.yr .v1{color:var(--mute)}.yr .v2{font-weight:700;color:color-mix(in srgb,#1f9d55 75%,var(--ink))}
+.yt{position:relative;height:10px;border-radius:6px;background:var(--soft);overflow:hidden}
+.yt i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.yt em{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.4}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -335,7 +355,7 @@ const DEF_SETTINGS={
   societe:"Eco Trait'Toit",forme:'SAS',agence:'Agence de Concarneau',adresse:'',siret:'',tva:'',rcs:'',
   decennale:'',zone:'',mediateur:'',mailSociete:'',
   nom:'',prenom:'',tel:'',mail:'',validite:30,avis:'',brand1:'#14213d',brand2:'#2f6fe0',
-  remu:{fixe:0,net:78,cats:[{n:'Hydrofuge pur',t:9},{n:'Résine hydrofuge',t:5},{n:'Ravalement imper / RPE',t:7},{n:'Ravalement déco',t:4},{n:'Gouttières',t:3},{n:'Couverture',t:3}]},
+  remu:{fixe:0,net:78,objectif:25000,palier:45000,prime:350,cats:[{n:'Hydrofuge pur',t:9},{n:'Résine hydrofuge',t:5},{n:'Ravalement imper / RPE',t:7},{n:'Ravalement déco',t:4},{n:'Gouttières',t:3},{n:'Couverture',t:3}]},
   scripts:{
     'Toiture / démoussage':{a:"Bonjour ! Je passe dans le quartier pour les toitures. La vôtre commence à verdir côté nord : je vous fais un diagnostic gratuit en 10 minutes pour savoir où vous en êtes ?",o:"« Pas le moment » → le diagnostic est gratuit, c’est juste pour savoir dans combien de temps il faudra intervenir.\n« Trop cher » → un démoussage maintenant coûte bien moins cher que des tuiles à remplacer dans quelques années."},
     'Hydrofuge':{a:"Une fois la toiture propre, l’hydrofuge la protège plusieurs années. Je regarde si la vôtre en a encore ?",o:"« Ça sert à rien » → sans protection, la mousse revient en 2 ou 3 ans et l’eau s’infiltre dans les tuiles poreuses."},
@@ -963,6 +983,7 @@ function item(h){
 }
 PN.addEventListener('click',e=>{
   const df=e.target.closest('[data-df]');if(df){showDevisList(df.dataset.df);return}
+  const gk=e.target.closest('[data-gmk]');if(gk){gMonth=gk.dataset.gmk;showGains();PN.scrollTop=0;return}
   const gm=e.target.closest('[data-gm]');if(gm){const[y,m]=gMonth.split('-').map(Number);const d=new Date(y,m-1+(+gm.dataset.gm),1);gMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;showGains();return}
   const vr=e.target.closest('[data-vrow]');if(vr){const h=D.houses[vr.dataset.vrow];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(h.id,null,null,{tab:'hist',full:true}),300);return}
   const rd=e.target.closest('[data-rdel]');if(rd){keepRemu();D.settings.remu.cats.splice(+rd.dataset.rdel,1);showRemu();return}
@@ -1204,17 +1225,28 @@ function showGains(){
   const mv=all.filter(x=>x.v.date&&x.v.date.startsWith(gMonth)).sort((a,b)=>b.v.date.localeCompare(a.v.date));
   const ok=mv.filter(x=>!x.v.annule);
   const ca=ok.reduce((a,x)=>a+venteHT(x.v),0),com=ok.reduce((a,x)=>a+venteComm(x.v),0);
-  const brut=(+R.fixe||0)+com,net=brut*(+R.net||0)/100;
+  const OBJ=+R.objectif||0,PAL=+R.palier||0,PRI=+R.prime||0;
+  const primeOk=PAL&&ca>=PAL;
+  const brut=(+R.fixe||0)+com+(primeOk?PRI:0),net=brut*(+R.net||0)/100;
   const byCat={};for(const x of ok)for(const l of x.v.lignes){byCat[l.cat]=byCat[l.cat]||{ca:0,c:0,t:l.t};byCat[l.cat].ca+=+l.ht||0;byCat[l.cat].c+=(+l.ht||0)*(+l.t||0)/100}
   const y=gMonth.slice(0,4);const months=[...Array(12)].map((_,i)=>{const k=`${y}-${String(i+1).padStart(2,'0')}`;const o=all.filter(x=>!x.v.annule&&x.v.date?.startsWith(k));return{k,ca:o.reduce((a,x)=>a+venteHT(x.v),0),c:o.reduce((a,x)=>a+venteComm(x.v),0)}});
   const yca=months.reduce((a,m)=>a+m.ca,0),yc=months.reduce((a,m)=>a+m.c,0),mx=Math.max(1,...months.map(m=>m.ca));
   const nbm=months.filter(m=>m.ca>0).length||1;
   const [yy,mm]=gMonth.split('-');
-  const e0=n=>Math.round(n).toLocaleString('fr-FR')+' €';
+  const e0=n=>Math.round(n).toLocaleString('fr-FR')+'\u00a0€';
+  const MC=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+  const top=Math.max(PAL||OBJ||1,ca),p1=OBJ?Math.min(ca,OBJ)/top*100:Math.min(ca/top*100,100),p2=OBJ&&ca>OBJ?(Math.min(ca,top)-OBJ)/top*100:0,po=OBJ/top*100;
+  const goalTxt=!OBJ?'':ca<OBJ?`Encore <b>${e0(OBJ-ca)}</b> HT pour l’objectif`:(PAL&&ca<PAL?`Objectif atteint ✓ · encore <b>${e0(PAL-ca)}</b> HT pour la prime de ${e0(PRI)}`:`Objectif atteint ✓ · prime de <b>${e0(PRI)}</b> débloquée ★`);
+  const goal=OBJ?`<div class="goal"><div class="ghead"><span>CA HT du mois</span><b>${e0(ca)}</b></div>
+    <div class="gtrack"><i class="f1" style="width:${p1}%"></i>${p2?`<i class="f2" style="left:${po}%;width:${p2}%"></i>`:''}<span class="tick" style="left:${po}%"></span></div>
+    <div class="glab"><span style="left:${po}%">Objectif ${e0(OBJ)}</span>${PAL?`<span style="right:0">Prime ${e0(PAL)}</span>`:''}</div>
+    <p class="sub" style="margin:4px 0 0">${goalTxt}</p></div>`:'';
+  const ymax=Math.max(PAL||1,...months.map(m=>m.ca));
   openPanel(`<div class="grab"></div><h2>Gains</h2>
   <div class="mnav"><button data-gm="-1" aria-label="Mois précédent">‹</button><b>${MOIS[+mm-1]} ${yy}</b><button data-gm="1" aria-label="Mois suivant">›</button></div>
-  <div class="kpis"><div class="kpi"><b>${e0(ca)}</b><span>CA HT signé</span></div><div class="kpi"><b>${e0(com)}</b><span>commissions brutes</span></div><div class="kpi"><b>${e0(net)}</b><span>net estimé${R.fixe?' (fixe compris)':''}</span></div></div>
-  <p class="sub" style="margin-top:8px">Brut estimé : ${eur(brut)}${R.fixe?` (fixe ${eur(R.fixe)} + commissions)`:''} · net ≈ ${R.net} % du brut. Estimation indicative, ta fiche de paie fait foi.</p>
+  ${goal}
+  <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${e0(com)}</b><span>commissions brutes</span></div><div class="kpi"><b>${e0(brut)}</b><span>brut estimé</span></div><div class="kpi"><b>${e0(net)}</b><span>net estimé</span></div></div>
+  <p class="sub" style="margin-top:8px">Brut = ${R.fixe?'fixe '+e0(R.fixe)+' + ':''}commissions${primeOk?' + prime '+e0(PRI):''} · net ≈ ${R.net} % du brut. Estimation indicative, ta fiche de paie fait foi.</p>
   <div class="lab">Par prestation</div>
   ${Object.keys(byCat).length?`<div class="list">${Object.entries(byCat).sort((a,b)=>b[1].c-a[1].c).map(([k,o])=>`<div class="li"><span>${esc(k)}<small>${String(o.t).replace('.',',')} % sur ${eur(o.ca)} HT</small></span><span class="r">${eur(o.c)}</span></div>`).join('')}</div>`:'<p class="empty">Aucune vente ce mois-ci.</p>'}
   <div class="lab">Par origine</div>
@@ -1222,8 +1254,11 @@ function showGains(){
     return ok.length?`<div class="list">${[['tape','RDV en tape'],['agence','Leads agence']].map(([k,l])=>`<div class="li"><span>${l}<small>${o[k].n} vente${o[k].n>1?'s':''} · ${eur(o[k].ca)} HT</small></span><span class="r">${eur(o[k].c)}</span></div>`).join('')}</div>`:'<p class="empty">Aucune vente ce mois-ci.</p>'})()}
   <div class="lab">Ventes du mois</div>
   ${mv.length?`<div class="list">${mv.map(({h,v})=>`<button class="li" data-vrow="${esc(h.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${esc(fdateL(v.date))} · ${esc(v.lignes.map(l=>l.cat).join(', '))}</small></span>${v.annule?'<span class="tag annule">Annulée</span>':''}<span class="r">${eur(venteHT(v))}</span></button>`).join('')}</div>`:'<p class="empty">Passe une maison en « Signé » pour enregistrer une vente.</p>'}
-  <div class="lab">Année ${yy} · CA ${e0(yca)} · commissions ${e0(yc)} · moyenne ${e0(yc/nbm)} / mois actif</div>
-  <div class="bars">${months.map((m,i)=>`<div class="r"><span>${MOIS[i].slice(0,4)}.${m.k===gMonth?' ◂':''}</span><span class="t"><i style="width:${m.ca/mx*100}%;background:#7b3fe4"></i></span><span class="n" style="width:auto">${m.c?e0(m.c):''}</span></div>`).join('')}</div>
+  <div class="lab">Année ${yy}</div>
+  <div class="kpis"><div class="kpi" style="--k:#7b3fe4"><b>${e0(yca)}</b><span>CA HT de l’année</span></div><div class="kpi" style="--k:#1f9d55"><b>${e0(yc)}</b><span>commissions brutes</span></div><div class="kpi" style="--k:#e0a800"><b>${e0(yc/nbm)}</b><span>commission moyenne par mois travaillé</span></div></div>
+  <div class="yr yh"><span></span><span></span><span>CA HT</span><span>Comm.</span></div>
+  ${months.map((m,i)=>`<button class="yr${m.k===gMonth?' cur':''}" data-gmk="${m.k}"><span>${MC[i]}</span><span class="yt"><i style="width:${m.ca/ymax*100}%;background:${PAL&&m.ca>=PAL?'#e0a800':OBJ&&m.ca>=OBJ?'#1f9d55':'#7b3fe4'}"></i>${OBJ?`<em style="left:${OBJ/ymax*100}%"></em>`:''}</span><span class="v1">${m.ca?e0(m.ca):'–'}</span><span class="v2">${m.c?e0(m.c):'–'}</span></button>`).join('')}
+  <p class="sub">Barre violette : sous l’objectif · verte : objectif atteint · dorée : prime débloquée. Le trait marque l’objectif.</p>
   <div class="acts"><button class="btn ghost wide" id="bRemu">Mes taux de commission et mon fixe</button></div>`);
   setTab('gains');
 }
@@ -1235,6 +1270,8 @@ function showRemu(){
   <button class="btn ghost" id="rAdd" style="width:100%">+ Ajouter une prestation</button>
   <div class="lab">Fixe mensuel brut (€)</div><input id="rFixe" type="number" inputmode="decimal" step="any" value="${esc(R.fixe||'')}" placeholder="0 si pas de fixe">
   <div class="lab">Net estimé (% du brut)</div><input id="rNet" type="number" inputmode="decimal" step="any" value="${esc(R.net)}">
+  <div class="lab">Objectif mensuel de CA HT (€)</div><input id="rObj" type="number" inputmode="decimal" step="any" value="${esc(R.objectif||'')}">
+  <div class="row"><div><div class="lab">Palier de prime, CA HT (€)</div><input id="rPal" type="number" inputmode="decimal" step="any" value="${esc(R.palier||'')}"></div><div><div class="lab">Prime brute (€)</div><input id="rPri" type="number" inputmode="decimal" step="any" value="${esc(R.prime||'')}"></div></div>
   <div class="acts"><button class="btn ghost" id="rBack">Retour</button><button class="btn wide" id="rSave">Enregistrer</button></div>`);
   setTab('gains');
 }
@@ -1242,6 +1279,7 @@ function keepRemu(){
   const R=D.settings.remu;
   PN.querySelectorAll('[data-ri]').forEach(el=>{const c=R.cats[+el.dataset.ri];c.n=el.querySelector('[data-rc="n"]').value.trim();c.t=parseFloat(String(el.querySelector('[data-rc="t"]').value).replace(',','.'))||0});
   R.fixe=parseFloat(String($('rFixe').value).replace(',','.'))||0;R.net=parseFloat(String($('rNet').value).replace(',','.'))||0;
+  const nb=id=>parseFloat(String($(id).value).replace(',','.'))||0;R.objectif=nb('rObj');R.palier=nb('rPal');R.prime=nb('rPri');
 }
 
 /* =================== Réglages entreprise & tarifs =================== */

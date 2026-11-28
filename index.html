@@ -81,6 +81,10 @@ textarea{min-height:70px;resize:vertical}
 .list .li .r{margin-left:auto;font-weight:700;white-space:nowrap}
 .tag{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;background:var(--soft);white-space:nowrap}
 .tag.envoye{background:#dff5f5;color:#0b7070}.tag.signe{background:#efe6ff;color:#5b2bb5}
+.script{background:#eef7f1;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px}
+.script summary{font-weight:700;cursor:pointer;min-height:28px}
+.script p{margin:8px 0}
+.num{width:26px;height:26px;border-radius:50%;background:#14213d;color:#fff;font:700 13px Inter,sans-serif;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .hist{font-size:13px;color:var(--mute);margin:0;padding-left:18px}
 .item{display:flex;gap:10px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 0;text-align:left;font:15px Inter,sans-serif;color:var(--ink)}
 .item small{display:block;color:var(--mute);font-size:13px}
@@ -205,6 +209,15 @@ const DEF_SETTINGS={
   societe:"Eco Trait'Toit",forme:'SAS',agence:'Agence de Concarneau',adresse:'',siret:'',tva:'',rcs:'',
   decennale:'',zone:'',mediateur:'',mailSociete:'',
   nom:'',prenom:'',tel:'',mail:'',validite:30,avis:'',
+  scripts:{
+    'Toiture / démoussage':{a:"Bonjour ! Je passe dans le quartier pour les toitures. La vôtre commence à verdir côté nord : je vous fais un diagnostic gratuit en 10 minutes pour savoir où vous en êtes ?",o:"« Pas le moment » → le diagnostic est gratuit, c’est juste pour savoir dans combien de temps il faudra intervenir.\n« Trop cher » → un démoussage maintenant coûte bien moins cher que des tuiles à remplacer dans quelques années."},
+    'Hydrofuge':{a:"Une fois la toiture propre, l’hydrofuge la protège plusieurs années. Je regarde si la vôtre en a encore ?",o:"« Ça sert à rien » → sans protection, la mousse revient en 2 ou 3 ans et l’eau s’infiltre dans les tuiles poreuses."},
+    'Gouttières':{a:"J’ai vu que votre gouttière coule côté rue : c’est souvent le début des traces sur la façade. Je vous montre ?",o:"« Je le ferai moi-même » → pas de souci ; je vous laisse quand même un chiffrage, ça vous donne un repère."},
+    'Velux':{a:"Vos Velux ont l’air d’origine : aujourd’hui on gagne beaucoup en isolation et en lumière. Je vous chiffre un remplacement ?",o:"« Ils fonctionnent encore » → justement, on le fait avant la fuite, pas après."},
+    'Nettoyage façade':{a:"Votre façade a pris les traces noires du temps : un nettoyage lui redonne 15 ans. Je vous laisse un chiffrage ?",o:"« Je vais le faire au Kärcher » → la haute pression abîme l’enduit ; nous travaillons à basse pression avec un traitement."},
+    'Ravalement':{a:"On fait plusieurs ravalements dans le secteur en ce moment : je peux vous chiffrer le vôtre gratuitement pendant que je suis là ?",o:"« Gros budget » → le paiement se fait en trois fois : 30 %, 30 %, 40 %."},
+    'Humidité':{a:"Vous avez des traces d’humidité en bas de murs ? C’est fréquent ici, je peux vous dire d’où ça vient en 10 minutes.",o:"« Ça a toujours été comme ça » → l’humidité abîme les murs et augmente le chauffage ; un diagnostic ne coûte rien."}
+  },
   catalogue:[
     {d:'Démoussage de toiture',u:'m²',p:0,t:10},
     {d:'Traitement hydrofuge de toiture',u:'m²',p:0,t:10},
@@ -237,6 +250,7 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let D={houses:{},view:null,settings:null,seq:0};
 try{const raw=localStorage.getItem(KEY);if(raw)D=Object.assign(D,JSON.parse(raw))}catch(e){}
 D.settings=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS)),D.settings||{});
+D.settings.scripts=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS.scripts)),D.settings.scripts||{});
 for(const h of Object.values(D.houses)){h.besoins=h.besoins||[];h.hist=h.hist||[];h.photos=h.photos||[];h.devis=h.devis||[];h.pdfs=h.pdfs||[]}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('Impossible d’enregistrer sur ce téléphone (stockage plein ou bloqué).')}};
 let hidden=new Set();
@@ -262,6 +276,7 @@ $('bLayer').onclick=()=>{map.removeLayer(base);base=(base===sat)?(plan._fb?osm:p
 
 const bLayer=L.layerGroup().addTo(map);
 const vLayer=L.layerGroup().addTo(map);
+const rLayer=L.layerGroup().addTo(map);
 const mLayer=L.layerGroup().addTo(map);
 const polys={};
 const loaded=[];
@@ -347,6 +362,7 @@ async function reverse(lat,lng){
   return '';
 }
 const toit=h=>h.emprise?Math.round(h.emprise*1.15):0;
+const smsLink=(tel,body)=>`sms:${encodeURIComponent(String(tel||'').replace(/\s/g,''))}${isIOS?'&':'?'}body=${encodeURIComponent(body)}`;
 function chantierProche(h){
   let best=null,bd=250;
   for(const x of Object.values(D.houses)){if(x.id===h.id||x.statut!=='signe')continue;const d=dist(x,h);if(d<bd){bd=d;best=x}}
@@ -356,7 +372,11 @@ function devisTotal(dv){let ht=0,tva=0;for(const l of dv.lignes){const t=(+l.q||
 async function drawSheet(){
   const h=cur;const ch=chantierProche(h);
   const thumbs=await Promise.all(h.photos.map(async k=>`<img src="${esc(await blob(k)||'')}" data-ph="${esc(k)}" alt="Photo">`));
-  const sms=h.tel&&h.relance&&h.heure?`sms:${encodeURIComponent(h.tel.replace(/\s/g,''))}${isIOS?'&':'?'}body=${encodeURIComponent(`Bonjour${h.nom?' M. / Mme '+h.nom:''}, je vous confirme notre rendez-vous le ${fdateL(h.relance)} à ${h.heure.replace(':','h')}. ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}.`)}`:'';
+  const sms=h.tel&&h.relance&&h.heure?smsLink(h.tel,`Bonjour${h.nom?' M. / Mme '+h.nom:''}, je vous confirme notre rendez-vous le ${fdateL(h.relance)} à ${h.heure.replace(':','h')}. ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}.`):'';
+  const sc=D.settings.scripts||{};
+  const lines=h.besoins.filter(b=>sc[b]&&(sc[b].a||sc[b].o)).map(b=>`<p><b>${esc(b)}</b><br>${esc(sc[b].a)}</p>${sc[b].o?`<p class="sub" style="white-space:pre-line">${esc(sc[b].o)}</p>`:''}`);
+  if(ch)lines.unshift(`<p><b>Effet chantier</b><br>« Nous refaisons la maison de vos voisins au ${esc((ch.h.adresse||'').split(',')[0])}. Tant qu’on est dans le secteur, je peux regarder la vôtre ? »</p>`);
+  const avis=h.statut==='signe'&&h.tel?(D.settings.avis?`<a class="btn ghost wide gob" style="min-height:50px" href="${smsLink(h.tel,`Bonjour${h.nom?' M. / Mme '+h.nom:''}, merci pour votre confiance ! Si vous êtes satisfait, un petit avis nous aiderait beaucoup : ${D.settings.avis} — ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}`)}">Demander un avis Google</a>`:'<p class="sub">Ajoute ton lien d’avis Google dans Menu ••• → Entreprise et tarifs pour le demander en un geste.</p>'):'';
   $('sheet').innerHTML=`<div class="grab"></div>
   <h2 id="hTitle">${esc(h.adresse||'Adresse en cours…')}</h2>
   <p class="sub">${h.isNew?'Nouvelle maison':'Dernier passage : '+esc(fdate(h.hist.at(-1)?.d)||'—')}${h.emprise?` · Emprise au sol ≈ ${h.emprise} m² · toiture ≈ ${toit(h)} m²`:''}</p>
@@ -365,6 +385,7 @@ async function drawSheet(){
   <div class="stat">${STATUTS.map(s=>`<button class="st${h.statut===s.k?' sel':''}" style="--c:${s.c}" data-s="${s.k}"><span class="dot" style="background:${s.c}"></span>${esc(s.l)}</button>`).join('')}</div>
   <div class="lab">Besoin repéré</div>
   <div class="needs">${BESOINS.map(b=>`<button class="need${h.besoins.includes(b)?' sel':''}" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div>
+  ${lines.length?`<details class="script"><summary>Ton accroche</summary>${lines.join('')}</details>`:''}
   <div class="lab">Photos</div>
   <div class="thumbs">${thumbs.join('')}<label class="addph">+ Photo<input type="file" accept="image/*" multiple id="iPh"></label></div>
   <div class="lab">Contact</div>
@@ -388,6 +409,7 @@ async function drawSheet(){
   ${!h.devis.length&&!h.pdfs.length?'<p class="empty">Aucun devis pour ce client.</p>':''}</div>
   <div class="acts"><button class="btn wide" id="bNewDv">Nouveau devis</button><label class="btn ghost wide" style="display:grid;place-items:center">Joindre un PDF<input type="file" accept="application/pdf" id="iPdf" hidden></label></div>
   ${h.statut==='signe'?'<div class="acts"><button class="btn ghost wide" id="bVois">Voisins à prospecter (effet chantier)</button></div>':''}
+  ${avis?`<div class="acts">${avis}</div>`:''}
   ${h.hist.length?`<div class="lab">Historique</div><ul class="hist">${h.hist.slice().reverse().map(x=>`<li>${esc(fdate(x.d))} · ${esc(SMAP[x.s]?.l||x.s)}</li>`).join('')}</ul>`:''}
   <div class="acts">${h.isNew?'':'<button class="btn del" id="bDel">Supprimer</button>'}<button class="btn ghost" id="bCancel">Fermer</button><button class="btn" id="bSave">Enregistrer</button></div>`;
 }
@@ -438,7 +460,7 @@ async function redraw(){const y=SH.scrollTop;await drawSheet();SH.scrollTop=y}
 function keepInputs(){if(!$('iNom'))return;cur.nom=$('iNom').value.trim();cur.tel=$('iTel').value.trim();cur.email=$('iMail').value.trim();cur.relance=$('iRel').value;cur.heure=$('iHeure').value;cur.note=$('iNote').value.trim()}
 function persist(){
   const old=D.houses[cur.id];
-  if(cur.statut&&(!old||old.statut!==cur.statut))cur.hist.push({d:today(),s:cur.statut});
+  if(cur.statut&&(!old||old.statut!==cur.statut)){const n=new Date();cur.hist.push({d:today(),s:cur.statut,h:n.getHours(),w:n.getDay()})}
   const c=JSON.parse(JSON.stringify(cur));delete c.isNew;
   D.houses[cur.id]=c;cur.isNew=false;newBlobs=[];save();render();
 }
@@ -743,6 +765,8 @@ $('bTodo').onclick=()=>{
   if(me)list.sort((a,b)=>dist(me,a)-dist(me,b));else list.sort((a,b)=>(a.relance||'').localeCompare(b.relance||''));
   const up=Object.values(D.houses).filter(h=>h.statut==='rdv'&&h.relance>=today()).sort((a,b)=>(a.relance+a.heure).localeCompare(b.relance+b.heure));
   openPanel(`<div class="grab"></div><h2>À faire</h2>
+  <div class="lab">Organiser ma tournée à pied${me?' depuis ma position':' depuis le centre de la carte'}</div>
+  <div class="acts" style="margin-top:0"><button class="btn ghost wide" data-tour="60">1 h</button><button class="btn ghost wide" data-tour="120">2 h</button><button class="btn ghost wide" data-tour="180">3 h</button></div>
   <div class="lab">Devis à relancer</div>
   ${dv.length?dv.map(item).join(''):'<p class="empty">Aucun devis à relancer aujourd’hui.</p>'}
   <div class="lab">Portes à faire ou à refaire${me?' · les plus proches d’abord':''}</div>
@@ -760,7 +784,9 @@ PN.addEventListener('click',e=>{
   const it=e.target.closest('.item');
   if(it){const h=D.houses[it.dataset.id];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(h.id),350);return}
   if(e.target.closest('[data-close]'))closePanel();
+  const tb=e.target.closest('[data-tour]');if(tb){tournee(+tb.dataset.tour);return}
   const id=e.target.id;
+  if(id==='tourClear'){rLayer.clearLayers();closePanel();return}
   if(id==='bExp')exportData();
   if(id==='bImp')$('fImport').click();
   if(id==='bOsm'){map.removeLayer(base);base=osm;osm.addTo(map);closePanel()}
@@ -772,8 +798,30 @@ PN.addEventListener('click',e=>{
 function openPanel(html){if(!$('dv').classList.contains('open'))closeSheet();PN.innerHTML=html;PN.classList.add('open');PN.scrollTop=0;$('veil').classList.add('show')}
 function closePanel(){PN.classList.remove('open');PN.style.zIndex='';if(!cur)$('veil').classList.remove('show')}
 
+/* =================== Tournée optimisée =================== */
+function tournee(mins){
+  const start=me||{lat:map.getCenter().lat,lng:map.getCenter().lng};
+  const t=today();
+  let pool=Object.values(D.houses).filter(h=>(['absent','repere'].includes(h.statut)||(h.statut==='futur'&&h.relance&&h.relance<=t))&&dist(start,h)<3000);
+  const route=[];let pos=start,time=0,walk=0;
+  while(pool.length){
+    let bi=0,bd=Infinity;pool.forEach((h,i)=>{const d=dist(pos,h);if(d<bd){bd=d;bi=i}});
+    const add=bd/75+5;
+    if(time+add>mins)break;
+    time+=add;walk+=bd;route.push(pool[bi]);pos=pool[bi];pool.splice(bi,1);
+  }
+  rLayer.clearLayers();
+  if(!route.length){openPanel(`<div class="grab"></div><h2>Tournée</h2><p class="empty">Aucune maison à faire ou à refaire à moins de 3 km. Note des « Besoin repéré » ou des absents pour construire une tournée.</p><div class="acts"><button class="btn ghost" data-close>Fermer</button></div>`);return}
+  L.polyline([[start.lat,start.lng],...route.map(h=>[h.lat,h.lng])],{color:'#14213d',weight:4,opacity:.7,dashArray:'8 6',interactive:false}).addTo(rLayer);
+  route.forEach((h,i)=>{const m=L.marker([h.lat,h.lng],{icon:L.divIcon({className:'',html:`<div class="num">${i+1}</div>`,iconSize:[26,26],iconAnchor:[13,30]}),zIndexOffset:900});m.on('click',ev=>{L.DomEvent.stop(ev);openHouse(h.id)});m.addTo(rLayer)});
+  openPanel(`<div class="grab"></div><h2>Ta tournée : ${route.length} portes</h2>
+  <p class="sub">Environ ${Math.round(time)} min · ${fmtD(walk)} à pied · 5 min par porte. Le parcours est tracé sur la carte.</p>
+  ${route.map((h,i)=>item(h).replace('<span class="dot"',`<span class="num" style="flex:none">${i+1}</span><span class="dot"`)).join('')}
+  <div class="acts"><button class="btn" data-close>Voir sur la carte</button><button class="btn ghost" id="tourClear">Effacer le tracé</button></div>`);
+}
+
 /* =================== Réglages entreprise & tarifs =================== */
-const SET_FIELDS=[['societe','Société'],['forme','Forme juridique'],['agence','Agence'],['adresse','Adresse de l’agence'],['siret','SIRET'],['tva','N° TVA'],['rcs','RCS (voir Kbis)'],['decennale','Assurance décennale (assureur, n°)'],['zone','Couverture géographique de l’assurance'],['mediateur','Médiateur de la consommation (nom, site)'],['mailSociete','E-mail de la société (rétractation)'],['prenom','Ton prénom'],['nom','Ton nom'],['tel','Ton téléphone'],['mail','Ton e-mail'],['validite','Validité des devis (jours)']];
+const SET_FIELDS=[['societe','Société'],['forme','Forme juridique'],['agence','Agence'],['adresse','Adresse de l’agence'],['siret','SIRET'],['tva','N° TVA'],['rcs','RCS (voir Kbis)'],['decennale','Assurance décennale (assureur, n°)'],['zone','Couverture géographique de l’assurance'],['mediateur','Médiateur de la consommation (nom, site)'],['mailSociete','E-mail de la société (rétractation)'],['prenom','Ton prénom'],['nom','Ton nom'],['tel','Ton téléphone'],['mail','Ton e-mail'],['validite','Validité des devis (jours)'],['avis','Lien de demande d’avis Google']];
 function openSettings(fromDevis){drawSettings();if(fromDevis){PN.style.zIndex='2100';PN.classList.add('open')}}
 function drawSettings(){
   const S=D.settings;
@@ -782,6 +830,8 @@ function drawSettings(){
   <div class="lab">Tes prestations (prix HT)</div>
   ${S.catalogue.map((c,i)=>`<div class="ln" data-ci="${i}"><input data-c="d" value="${esc(c.d)}" placeholder="Désignation"><div class="g"><div><label>Unité</label><input data-c="u" value="${esc(c.u)}"></div><div><label>PU HT (€)</label><input data-c="p" type="number" step="any" inputmode="decimal" value="${esc(c.p)}"></div><div><label>TVA</label><select data-c="t">${[5.5,10,20].map(t=>`<option value="${t}"${+c.t===t?' selected':''}>${String(t).replace('.',',')} %</option>`).join('')}</select></div><div style="display:grid;align-items:end"><button class="x" data-cdel="${i}">Retirer</button></div></div></div>`).join('')}
   <button class="btn ghost" id="catAdd" style="width:100%">+ Ajouter une prestation</button>
+  <div class="lab">Tes accroches par besoin</div>
+  ${BESOINS.map(b=>`<div class="ln"><b style="font-size:14px">${esc(b)}</b><textarea data-sa="${esc(b)}" placeholder="Ta phrase d’ouverture">${esc(S.scripts[b]?.a||'')}</textarea><textarea data-so="${esc(b)}" placeholder="Réponses aux objections" style="margin-top:6px">${esc(S.scripts[b]?.o||'')}</textarea></div>`).join('')}
   <div class="lab">Entreprise et interlocuteur</div>
   ${SET_FIELDS.map(([k,l])=>`<label class="sub" style="display:block;margin:10px 0 4px">${esc(l)}</label><input data-s="${k}" value="${esc(S[k])}">`).join('')}
   <div class="acts"><button class="btn" id="setSave">Enregistrer</button><button class="btn ghost" data-close>Fermer</button></div>`);
@@ -789,6 +839,8 @@ function drawSettings(){
 function keepSettings(){
   const S=D.settings;
   PN.querySelectorAll('[data-s]').forEach(i=>S[i.dataset.s]=i.dataset.s==='validite'?(parseInt(i.value)||30):i.value.trim());
+  PN.querySelectorAll('[data-sa]').forEach(i=>{const b=i.dataset.sa;S.scripts[b]=S.scripts[b]||{};S.scripts[b].a=i.value.trim()});
+  PN.querySelectorAll('[data-so]').forEach(i=>{const b=i.dataset.so;S.scripts[b]=S.scripts[b]||{};S.scripts[b].o=i.value.trim()});
   PN.querySelectorAll('[data-ci]').forEach(el=>{const c=S.catalogue[+el.dataset.ci];el.querySelectorAll('[data-c]').forEach(i=>{const f=i.dataset.c;c[f]=(f==='d'||f==='u')?i.value:(parseFloat(String(i.value).replace(',','.'))||0)})});
 }
 async function saveSettings(){keepSettings();save();closePanel();toast('Réglages enregistrés');if($('dv').classList.contains('open'))await redrawDv()}
@@ -817,12 +869,27 @@ $('bStats').onclick=()=>{
   <div class="kpis"><div class="kpi"><b>${eur(ca30).replace(',00','')}</b><span>signé sur 30 jours</span></div><div class="kpi"><b>${sig30.length}</b><span>signatures sur 30 jours</span></div><div class="kpi"><b>${envTot?Math.round(sigTot/envTot*100):0} %</b><span>devis → signés</span></div></div>
   <div class="kpis" style="margin-top:8px"><div class="kpi"><b>${taux} %</b><span>portes ouvertes → RDV</span></div><div class="kpi"><b>${w.rdv}</b><span>RDV sur 7 jours</span></div><div class="kpi"><b>${env30}</b><span>devis envoyés sur 30 jours</span></div></div>
   <div class="lab">Aujourd’hui : ${d.portes} passages, ${d.rdv} RDV · 30 jours : ${m.portes} passages, ${m.rdv} RDV · total signé : ${eur(caTot)}</div>
+  <div class="lab">Meilleurs créneaux (porte ouverte)</div>
+  ${creneaux(all)}
   <div class="lab">Toutes les maisons par statut</div>
   <div class="bars">${STATUTS.map(s=>`<div class="r"><span>${esc(s.l)}</span><span class="t"><i style="width:${(cnt[s.k]||0)/max*100}%;background:${s.c}"></i></span><span class="n">${cnt[s.k]||0}</span></div>`).join('')}</div>
   <div class="lab">Besoins qui mènent au RDV</div>
   ${Object.keys(bes).length?`<div class="bars">${Object.entries(bes).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="r"><span>${esc(k)}</span><span class="t"><i style="width:${v/bmax*100}%;background:#1f9d55"></i></span><span class="n">${v}</span></div>`).join('')}</div>`:'<p class="empty">Coche les besoins sur tes RDV pour voir ce qui convertit le mieux.</p>'}
   <div class="acts"><button class="btn ghost" data-close>Fermer</button></div>`);
 };
+
+function creneaux(all){
+  const SL=[['Matin',0,12],['Midi',12,14],['Après-midi',14,17],['Fin de journée',17,24]];
+  const J=['Dim.','Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.'];
+  const ouvert=['rdv','devis','signe','futur','aucun','refus'];
+  const sl=SL.map(()=>({o:0,a:0,r:0})),jr=J.map(()=>({o:0,a:0,r:0}));
+  let n=0;
+  for(const h of all)for(const x of h.hist){if(x.h==null)continue;const k=ouvert.includes(x.s)?'o':x.s==='absent'?'a':null;if(!k)continue;n++;
+    const i=SL.findIndex(([,a,b])=>x.h>=a&&x.h<b);sl[i][k]++;if(x.s==='rdv')sl[i].r++;jr[x.w][k]++;if(x.s==='rdv')jr[x.w].r++}
+  if(n<5)return '<p class="empty">Les créneaux apparaîtront après quelques jours de passages (au moins 5 portes notées).</p>';
+  const row=(l,v)=>{const t=v.o+v.a;const p=t?Math.round(v.o/t*100):0;return t?`<div class="r"><span>${esc(l)}</span><span class="t"><i style="width:${p}%;background:#1f9d55"></i></span><span class="n">${p} %</span></div>`:''};
+  return `<div class="bars">${SL.map(([l],i)=>row(l+(sl[i].r?` · ${sl[i].r} RDV`:''),sl[i])).join('')}</div><div class="bars" style="margin-top:10px">${[1,2,3,4,5,6,0].map(i=>row(J[i]+(jr[i].r?` · ${jr[i].r} RDV`:''),jr[i])).join('')}</div>`;
+}
 
 /* =================== Menu & sauvegarde =================== */
 $('bMenu').onclick=()=>openPanel(`<div class="grab"></div><h2>Menu</h2>
@@ -902,6 +969,29 @@ $('toast').onclick=()=>{const id=$('toast').dataset.id;$('toast').classList.remo
 
 render();hint();loadBuildings();
 if(navigator.geolocation)startWatch();
+
+/* =================== Ajout depuis l'agenda (Raccourcis iPhone) =================== */
+(async()=>{
+  const P=new URLSearchParams(location.search);
+  const adr=P.get('adresse');if(!adr)return;
+  try{history.replaceState(null,'',location.pathname)}catch(e){}
+  let date=(P.get('date')||'').trim();const m=date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)date=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  const heure=((P.get('heure')||'').match(/\d{1,2}[:h]\d{2}/)||[''])[0].replace('h',':').padStart(5,'0');
+  const nom=P.get('nom')||'',tel=P.get('tel')||'';
+  let g=null;
+  for(const u of[`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(adr)}&limit=1`,`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(adr)}&limit=1`]){
+    try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();const f=j.features?.[0];if(f){g={lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],label:f.properties.label};break}}catch(e){}
+  }
+  if(!g){toast('Adresse du RDV introuvable : '+esc(adr));return}
+  const ex=Object.values(D.houses).find(h=>dist(h,g)<15);
+  map.setView([g.lat,g.lng],19);
+  if(ex){await openHouse(ex.id)}else{await openHouse(null,L.latLng(g.lat,g.lng),null)}
+  if(!cur)return;
+  cur.adresse=cur.adresse||g.label;cur.statut=ex&&ex.statut==='signe'?'signe':'rdv';
+  if(nom&&!cur.nom)cur.nom=nom;if(tel&&!cur.tel)cur.tel=tel;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(date))cur.relance=date;if(heure.length===5)cur.heure=heure;
+  await redraw();toast('RDV récupéré depuis l’agenda : vérifie et touche Enregistrer');
+})();
 }
 </script>
 </body>

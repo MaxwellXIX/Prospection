@@ -307,6 +307,10 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .nsuj{display:inline-block;margin:6px 0 2px;padding:4px 10px;border-radius:20px;font-size:13px;font-weight:700;background:color-mix(in srgb,#1f9d55 22%,var(--card));color:color-mix(in srgb,#1f9d55 60%,var(--ink))}
 .nsuj.vide{background:var(--soft);color:var(--mute);font-weight:600}
 .rdvrow .rs{font-weight:600;color:color-mix(in srgb,#1f9d55 65%,var(--ink))}
+.nrdv{cursor:pointer;transition:transform .12s}.nrdv:active{transform:scale(.98)}
+.nrdv .go2{float:right;font-weight:700;opacity:.8}
+.nsuite{margin-top:8px;font-size:13px;font-weight:700;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,#0fa3a3 18%,var(--card));color:color-mix(in srgb,#0fa3a3 70%,var(--ink))}
+.nsuite.ask{background:color-mix(in srgb,#f28c28 18%,var(--card));color:color-mix(in srgb,#f28c28 70%,var(--ink))}
 .nrdv .nb .item{justify-content:center;padding:0;border-radius:12px;font:700 14px Inter,sans-serif;background:var(--soft)}
 .nrdv .nb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .suite{margin-top:10px;border:2px dashed color-mix(in srgb,#0fa3a3 60%,transparent);border-radius:14px;padding:10px;background:color-mix(in srgb,#0fa3a3 8%,var(--card))}
@@ -1048,11 +1052,13 @@ function calPill(h){const d=new Date(h.rdvDate+'T12:00:00');return`<span class="
 function nextRdvCard(h){
   const d=new Date(h.rdvDate+'T12:00:00'),tel=String(h.tel||'').replace(/\s/g,'');
   const big=d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}).replace(/^./,c=>c.toUpperCase());
-  return `<div class="nrdv"><div class="nw">${esc(rdvWhen(h))}</div>
+  const ot=openTasks(h),past=rdvWhen(h)==='RDV passé'||rdvWhen(h)==='En cours';
+  return `<div class="nrdv" data-card="${esc(h.id)}" role="button" tabindex="0"><div class="nw">${esc(rdvWhen(h))}<span class="go2">Ouvrir ›</span></div>
   <div class="nd">${esc(big)}${h.rdvHeure?' · '+esc(h.rdvHeure):''}</div>
   <div class="nn">${esc(h.nom||'Client')} · ${esc(ville(h))}${me?' · '+fmtD(dist(me,h)):''}</div>
   <div class="nsuj${sujet(h)?'':' vide'}">${sujet(h)?esc(sujet(h)):'Sujet à préciser'}</div>
   <div class="sub" style="margin:2px 0 0">${esc(rue(h))}</div>
+  ${ot.length?`<div class="nsuite">À faire ensuite : ${ot.map(t=>esc(TT[t.type]?.l||'Tâche')+(t.due?' · '+esc(fdate(t.due)):'')).join(', ')}</div>`:past?`<div class="nsuite ask">Touche la carte pour noter la suite du RDV ›</div>`:''}
   <div class="nb"><a class="gob waze" href="https://waze.com/ul?ll=${h.lat},${h.lng}&navigate=yes">Waze</a>${tel?`<a class="gob" href="tel:${esc(tel)}">Appeler</a>`:''}<button class="gob item" data-id="${esc(h.id)}" style="border:1.5px solid var(--line)">Fiche</button></div></div>`;
 }
 function rdvItem(h){
@@ -1084,6 +1090,8 @@ function item(h){
   return `<button class="item" data-id="${esc(h.id)}"><span class="dot" style="background:${s.c}"></span><span>${esc(h.adresse||'Sans adresse')}<small>${esc(s.l)}${h.rdvDate?' · RDV '+esc(fdate(h.rdvDate))+(h.rdvHeure?' '+esc(h.rdvHeure):''):''}${h.relance?' · relance '+esc(fdate(h.relance))+(h.heure?' '+esc(h.heure):''):''}${h.statut==='rdv'&&h.rdvDate&&h.rdvDate<today()?' · RDV passé : mets le statut à jour':''}${h.nom?' · '+esc(h.nom):''}</small></span>${me?`<span class="km">${fmtD(dist(me,h))}</span>`:''}</button>`;
 }
 PN.addEventListener('click',e=>{
+  const card=e.target.closest('[data-card]');
+  if(card&&!e.target.closest('a')){const h=D.houses[card.dataset.card];closePanel();map.setView([h.lat,h.lng],18);setTimeout(()=>openHouse(h.id,null,null,{full:true}),300);return}
   const tdn=e.target.closest('[data-tdone]');
   if(tdn){const[hid,tid]=tdn.dataset.tdone.split('|');const t=D.houses[hid].taches.find(x=>x.id===tid);if(t)t.done=today();save();render();haptic();toast('Tâche terminée ✓');PN.dataset.c==='devis'?showDevisList('tous'):showTodo();return}
   const tpr=e.target.closest('[data-tprep]');

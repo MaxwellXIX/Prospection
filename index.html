@@ -309,6 +309,13 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .rdvrow .rs{font-weight:600;color:color-mix(in srgb,#1f9d55 65%,var(--ink))}
 .nrdv .nb .item{justify-content:center;padding:0;border-radius:12px;font:700 14px Inter,sans-serif;background:var(--soft)}
 .nrdv .nb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.suite{margin-top:10px;border:2px dashed color-mix(in srgb,#0fa3a3 60%,transparent);border-radius:14px;padding:10px;background:color-mix(in srgb,#0fa3a3 8%,var(--card))}
+.suite b{display:block;font-size:14px}.suite .sub{margin:2px 0 6px;display:block}
+.tkb{display:flex;flex-wrap:wrap;gap:6px}
+.tkb button,.tasks button{border:1.5px solid var(--c,#5b6270);background:color-mix(in srgb,var(--c,#5b6270) 14%,var(--card));color:var(--ink);border-radius:20px;padding:7px 12px;font:600 13px Inter,sans-serif;min-height:38px}
+.tasks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tasks button.late{border-color:#d93636;background:color-mix(in srgb,#d93636 14%,var(--card))}
+.tasks button.add{--c:var(--line);background:var(--card);border-style:dashed;color:var(--mute)}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -351,6 +358,7 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 <div class="full" id="doc"></div>
 <div class="full" id="photoFull"></div>
 <div id="sigPad"><div class="box"><b>Signature du client</b><p class="sub">Le client signe avec le doigt dans le cadre.</p><canvas id="sigCv"></canvas><div class="acts"><button class="btn ghost" id="sigClear">Effacer</button><button class="btn ghost" id="sigCancel">Annuler</button><button class="btn ok" id="sigOk">Valider la signature</button></div></div></div>
+<div class="modal" id="tacheM"><div class="box" id="tacheBox"></div></div>
 <div class="modal" id="importM"><div class="box" id="importBox"></div></div>
 <input type="file" id="fDevis" accept="application/pdf,.pdf" hidden>
 <div class="modal" id="leadM"><div class="box" id="leadBox"></div></div>
@@ -426,7 +434,7 @@ D.settings=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS)),D.settings||{}
 D.settings.remu=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS.remu)),D.settings.remu||{});
 D.settings.scripts=Object.assign(JSON.parse(JSON.stringify(DEF_SETTINGS.scripts)),D.settings.scripts||{});
 const migRdv=h=>{if(h.statut==='rdv'&&h.relance&&!h.rdvDate){h.rdvDate=h.relance;h.rdvHeure=h.heure||'';h.relance='';h.heure=''}};
-for(const h of Object.values(D.houses)){migRdv(h);h.ventes=h.ventes||[];h.besoins=h.besoins||[];h.hist=h.hist||[];h.photos=h.photos||[];h.devis=h.devis||[];h.pdfs=h.pdfs||[]}
+for(const h of Object.values(D.houses)){migRdv(h);h.taches=h.taches||[];h.ventes=h.ventes||[];h.besoins=h.besoins||[];h.hist=h.hist||[];h.photos=h.photos||[];h.devis=h.devis||[];h.pdfs=h.pdfs||[]}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('Impossible d’enregistrer sur ce téléphone (stockage plein ou bloqué).')}};
 let hidden=new Set();
 let me=null,follow=false,alerted={};
@@ -510,7 +518,7 @@ function render(){
     m.on('click',ev=>{L.DomEvent.stop(ev);openHouse(h.id)});
     m.addTo(mLayer);
   }
-  renderLegend();{const n=todo().length;$('nTodo').textContent=n||'';}
+  renderLegend();{const n=todo().length+allTasks().filter(x=>x.t.due&&x.t.due<=today()).length;$('nTodo').textContent=n||'';}
 }
 function renderLegend(){
   const cnt={};for(const h of Object.values(D.houses))cnt[h.statut]=(cnt[h.statut]||0)+1;
@@ -523,7 +531,7 @@ $('legend').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const k=b
 /* =================== Fiche maison =================== */
 let cur=null,newBlobs=[];
 const PN=$('panel');
-function blank(latlng,bid){return{ventes:[],id:uid('h'),lat:latlng.lat,lng:latlng.lng,bid:bid||null,statut:'',besoins:[],nom:'',tel:'',email:'',note:'',relance:'',heure:'',rdvDate:'',rdvHeure:'',adresse:'',hist:[],photos:[],devis:[],pdfs:[],isNew:true}}
+function blank(latlng,bid){return{taches:[],ventes:[],id:uid('h'),lat:latlng.lat,lng:latlng.lng,bid:bid||null,statut:'',besoins:[],nom:'',tel:'',email:'',note:'',relance:'',heure:'',rdvDate:'',rdvHeure:'',adresse:'',hist:[],photos:[],devis:[],pdfs:[],isNew:true}}
 let sheetTab='visite';
 function setMode(m){SH.classList.toggle('peek',m==='peek');SH.classList.toggle('open',m==='full');$('veil').classList.toggle('show',m==='full'||PN.classList.contains('open'));if(m==='full'&&cur&&!cur.isNew){}}
 async function openHouse(id,latlng,bid,opts={}){
@@ -606,6 +614,9 @@ async function drawSheet(){
   SH.innerHTML=`<div class="shead" id="shead"><div class="grab"></div>
   <div class="htop"><div class="ht"><h2 id="hTitle">${esc(h.adresse||'Adresse en cours…')}</h2><p class="sub">${sub}</p><button class="src ${h.source==='agence'?'agence':'tape'}" id="bSrc">${h.source==='agence'?'Origine : lead agence':'Origine : RDV en tape'} ⇄</button></div><button class="xbtn" id="bX" aria-label="Fermer">✕</button></div></div>
   ${ch?`<div class="info">Chantier signé à ${Math.round(ch.d)} m : ${esc(ch.h.adresse||'maison voisine')}.</div>`:''}
+  ${(()=>{const ot=openTasks(h);const ask=h.statut==='rdv'&&h.rdvDate&&h.rdvDate<=today()&&!ot.length;
+    return (ask?`<div class="suite"><b>RDV ${h.rdvDate===today()?'du jour':'passé'} : que reste-t-il à faire ?</b><span class="sub">Si ce n’est pas signé, note la suite :</span><div class="tkb">${Object.entries(TT).map(([k,v])=>`<button data-nt="${k}" style="--c:${v.c}">${esc(v.l)}</button>`).join('')}</div></div>`:'')
+    +(ot.length?`<div class="tasks">${ot.map(t=>`<button data-tk="${esc(t.id)}" style="--c:${TT[t.type]?.c||'#5b6270'}" class="${t.due&&t.due<today()?'late':''}">${esc(TT[t.type]?.l||'Tâche')}${t.due?' · '+esc(fdate(t.due)):''}</button>`).join('')}<button data-nt="" class="add">+ Tâche</button></div>`:(!ask&&!h.isNew?`<div class="tasks"><button data-nt="" class="add">+ Tâche à faire</button></div>`:''));})()}
   <div class="stat">${STATUTS.map(s=>`<button class="st${h.statut===s.k?' sel':''}" style="--c:${s.c}" data-s="${s.k}"><span class="dot" style="background:${s.c}"></span>${esc(s.l)}</button>`).join('')}</div>
   <button class="more" id="bMore">Fiche complète ⌃</button>
   <div class="stabs">${[['visite','Visite'],['client','Client'],['devis','Devis'+(h.devis.length?' ('+h.devis.length+')':'')],['hist','Historique']].map(([k,l])=>`<button data-tab="${k}" class="${T===k?'on':''}">${esc(l)}</button>`).join('')}</div>
@@ -620,7 +631,7 @@ SH.addEventListener('click',async e=>{
     if(cur.statut==='absent')cur.relance=cur.relance&&cur.relance>today()?cur.relance:addDays(2);
     if(cur.statut==='futur'&&!cur.relance)cur.relance=addDays(90);
     if(cur.statut==='devis')cur.relance=addDays(3);
-    if(cur.statut==='signe')cur.relance='';
+    if(cur.statut==='signe'){cur.relance='';doneDevisTasks(cur)}
     persist();haptic();toast('Enregistré : '+esc(SMAP[cur.statut].l));await redraw();
     if(cur.statut==='signe'&&!cur.ventes.some(v=>!v.annule))openVente({});
     return}
@@ -635,12 +646,14 @@ SH.addEventListener('click',async e=>{
   const dv=e.target.closest('[data-dv]');
   if(dv){keepInputs();const d0=cur.devis.find(x=>x.id===dv.dataset.dv);if(d0&&d0.importe&&d0.pdfId){openPdf(d0.pdfId);return}openDevis(dv.dataset.dv);return}
   const ds=e.target.closest('[data-dvsend]');
-  if(ds){const d0=cur.devis.find(x=>x.id===ds.dataset.dvsend);d0.statut='envoye';d0.envoyeLe=today();if(cur.statut!=='signe'){cur.statut='devis';cur.relance=addDays(3)}persist();await redraw();toast('Devis envoyé : relance dans 3 jours');return}
+  if(ds){doneDevisTasks(cur);const d0=cur.devis.find(x=>x.id===ds.dataset.dvsend);d0.statut='envoye';d0.envoyeLe=today();if(cur.statut!=='signe'){cur.statut='devis';cur.relance=addDays(3)}persist();await redraw();toast('Devis envoyé : relance dans 3 jours');return}
   const dg=e.target.closest('[data-dvsign]');
-  if(dg){const d0=cur.devis.find(x=>x.id===dg.dataset.dvsign);d0.statut='signe';d0.signeLe=today();cur.statut='signe';cur.relance='';persist();await redraw();openVente({prefill:{devisId:d0.id,date:d0.signeLe,lignes:[{cat:guessCat(d0.objet||d0.lignes[0]?.d),ht:devisTotal(d0).ht}]}});return}
+  if(dg){doneDevisTasks(cur);const d0=cur.devis.find(x=>x.id===dg.dataset.dvsign);d0.statut='signe';d0.signeLe=today();cur.statut='signe';cur.relance='';persist();await redraw();openVente({prefill:{devisId:d0.id,date:d0.signeLe,lignes:[{cat:guessCat(d0.objet||d0.lignes[0]?.d),ht:devisTotal(d0).ht}]}});return}
   const pdf=e.target.closest('[data-pdf]');
   if(pdf){openPdf(pdf.dataset.pdf);return}
   const id=e.target.closest('button')?.id||e.target.id;
+  const nt=e.target.closest('[data-nt]');if(nt){keepInputs();openTache({type:nt.dataset.nt||'devis'});return}
+  const tk=e.target.closest('[data-tk]');if(tk){keepInputs();openTache({tid:tk.dataset.tk});return}
   if(id==='bX'){closeSheet();return}
   if(id==='bMore'){setMode('full');return}
   if(id==='bSrc'){keepInputs();cur.source=cur.source==='agence'?'tape':'agence';if(cur.source==='agence'&&!cur.lead)cur.lead={etat:'contacter',appels:[]};autosave();haptic();toast(cur.source==='agence'?'Origine : lead agence':'Origine : RDV en tape');await redraw();return}
@@ -805,6 +818,7 @@ async function drawDevis(){
   const thumbs=w=>ph.length?`<div class="thumbs">${ph.map(p=>`<img src="${esc(p.src||'')}" data-pick="${w}" data-k="${esc(p.k)}" class="${v[w]===p.k?'sel':''}" alt="">`).join('')}</div>`:'<p class="empty">Ajoute des photos sur la fiche pour les utiliser ici.</p>';
   $('dv').innerHTML=`<div class="fhead noprint"><h2>${v.num?'Devis '+esc(v.num):'Nouveau devis'}</h2><button class="btn ghost" id="dvClose">Fermer</button></div>
   ${v.statut==='signe'?`<div class="info blue">Devis signé le ${esc(fdateL(v.signeLe))}. Pour le modifier, crée un nouveau devis.</div>`:''}
+  ${v.infos?`<div class="info blue" style="white-space:pre-line"><b>Infos notées au RDV</b><br>${esc(v.infos)}</div>`:''}
   <p class="sub">${esc(cur.nom||'Client sans nom')} · ${esc(cur.adresse)}${toit(cur)?` · toiture estimée ≈ ${toit(cur)} m² (à vérifier sur place)`:''}</p>
   <div class="lab">Objet</div><input id="dvObj" value="${esc(v.objet)}" placeholder="Ex : Rénovation de toiture">
   <div class="lab">Prestations</div>
@@ -865,6 +879,7 @@ function saveDevis(){
   persist();
 }
 async function markSent(){
+  doneDevisTasks(cur);
   dvCur.statut=dvCur.statut==='signe'?'signe':'envoye';if(!dvCur.envoyeLe)dvCur.envoyeLe=today();saveDevis();
   if(cur.statut!=='signe'){cur.statut='devis';cur.relance=addDays(3);persist()}
   await redrawDv();toast('Devis envoyé : relance programmée dans 3 jours');
@@ -930,7 +945,7 @@ $('sigClear').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);signed=false};
 $('sigCancel').onclick=()=>$('sigPad').classList.remove('open');
 $('sigOk').onclick=async()=>{
   if(!signed){toast('Le client doit signer dans le cadre');return}
-  dvCur.signature=cv.toDataURL('image/png');dvCur.signeLe=today();dvCur.statut='signe';
+  dvCur.signature=cv.toDataURL('image/png');dvCur.signeLe=today();dvCur.statut='signe';doneDevisTasks(cur);
   saveDevis();cur.statut='signe';cur.relance='';persist();
   $('sigPad').classList.remove('open');await showDoc();await redrawDv();
   {const ex=cur.ventes.find(v=>v.devisId===dvCur.id);const g={};for(const l of dvCur.lignes){const c=guessCat(l.d);g[c]=(g[c]||0)+(+l.q||0)*(+l.p||0)}
@@ -986,7 +1001,7 @@ function findPoly(pt){
 function dist(a,b){const R=6371e3,t=Math.PI/180,dl=(b.lat-a.lat)*t,dg=(b.lng-a.lng)*t;const x=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 function todo(){
   const t=today();
-  return Object.values(D.houses).filter(h=>['absent','futur','rdv','repere','devis','lead'].includes(h.statut)&&(h.statut==='repere'||(h.statut==='lead'&&(!h.relance||h.relance<=t))||(h.relance&&h.relance<=t)||(h.statut==='absent'&&!h.relance)||(h.statut==='rdv'&&h.rdvDate&&h.rdvDate<t)));
+  return Object.values(D.houses).filter(h=>['absent','futur','rdv','repere','devis','lead'].includes(h.statut)&&(h.statut==='repere'||(h.statut==='lead'&&(!h.relance||h.relance<=t))||(h.relance&&h.relance<=t)||(h.statut==='absent'&&!h.relance)||(h.statut==='rdv'&&h.rdvDate&&h.rdvDate<t&&!openTasks(h).length)));
 }
 function fmtD(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(1).replace('.',',')+' km'}
 const showTodo=()=>{
@@ -1001,6 +1016,7 @@ const showTodo=()=>{
   ${(()=>{const td=up.filter(h=>h.rdvDate===today()),nx=up.filter(h=>h.rdvDate!==today());
     return (td.length?`<div class="lab" style="margin-top:4px">Aujourd’hui · ${td.length} RDV</div>${td.map(nextRdvCard).join('')}`:`<p class="sub" style="margin:6px 0 0">Pas de RDV aujourd’hui.</p>`)
       +(nx.length?`<div class="lab">RDV à venir</div>${nx.map(rdvItem).join('')}`:'')})()}
+  ${(()=>{const ts=allTasks();return ts.length?`<div class="lab">Tâches · ${ts.length}</div>${ts.map(taskItem).join('')}`:''})()}
 
   <div class="lab">Leads à traiter</div>
   ${leads.length?leads.map(leadItem).join(''):'<p class="empty">Aucun lead en attente.</p>'}
@@ -1068,6 +1084,12 @@ function item(h){
   return `<button class="item" data-id="${esc(h.id)}"><span class="dot" style="background:${s.c}"></span><span>${esc(h.adresse||'Sans adresse')}<small>${esc(s.l)}${h.rdvDate?' · RDV '+esc(fdate(h.rdvDate))+(h.rdvHeure?' '+esc(h.rdvHeure):''):''}${h.relance?' · relance '+esc(fdate(h.relance))+(h.heure?' '+esc(h.heure):''):''}${h.statut==='rdv'&&h.rdvDate&&h.rdvDate<today()?' · RDV passé : mets le statut à jour':''}${h.nom?' · '+esc(h.nom):''}</small></span>${me?`<span class="km">${fmtD(dist(me,h))}</span>`:''}</button>`;
 }
 PN.addEventListener('click',e=>{
+  const tdn=e.target.closest('[data-tdone]');
+  if(tdn){const[hid,tid]=tdn.dataset.tdone.split('|');const t=D.houses[hid].taches.find(x=>x.id===tid);if(t)t.done=today();save();render();haptic();toast('Tâche terminée ✓');PN.dataset.c==='devis'?showDevisList('tous'):showTodo();return}
+  const tpr=e.target.closest('[data-tprep]');
+  if(tpr){const[hid,tid]=tpr.dataset.tprep.split('|');const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});const t=cur.taches.find(x=>x.id===tid);if(t)openDevisFromTask(t)},300);return}
+  const top=e.target.closest('[data-topen]');
+  if(top){const[hid,tid]=top.dataset.topen.split('|');const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid);openTache({tid})},300);return}
   const df=e.target.closest('[data-df]');if(df){showDevisList(df.dataset.df);return}
   const gk=e.target.closest('[data-gmk]');if(gk){gMonth=gk.dataset.gmk;showGains();PN.scrollTop=0;return}
   const gm=e.target.closest('[data-gm]');if(gm){const[y,m]=gMonth.split('-').map(Number);const d=new Date(y,m-1+(+gm.dataset.gm),1);gMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;showGains();return}
@@ -1119,10 +1141,89 @@ function showDevisList(f){
   const sum=st=>all.filter(x=>x.d.statut===st).reduce((s,x)=>s+devisTotal(x.d).ttc,0);
   openPanel(`<div class="grab"></div><h2>Devis</h2>
   <div class="acts" style="margin-top:4px"><button class="btn wide" id="bImpDv" style="background:#0fa3a3">+ Importer un devis PDF</button></div>
-  <div class="kpis"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
+  ${(()=>{const ts=allTasks().filter(x=>x.t.type==='devis');return ts.length?`<div class="lab">Devis à faire · ${ts.length}</div>${ts.map(taskItem).join('')}`:''})()}
+  <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
   <div class="dchips">${[['tous','Tous'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
   <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>N° ${esc(d.num)} · ${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':d.statut==='perdu'?'Perdu':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ttc)}</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
   setTab('devis');
+}
+
+/* =================== Tâches après RDV =================== */
+const TT={devis:{l:'Devis à faire',c:'#0fa3a3'},rappel:{l:'Rappeler',c:'#2f6fe0'},repasser:{l:'Repasser',c:'#f28c28'},doc:{l:'Envoyer un document',c:'#7b3fe4'},autre:{l:'Autre',c:'#5b6270'}};
+const openTasks=h=>(h.taches||[]).filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+const allTasks=()=>Object.values(D.houses).flatMap(h=>openTasks(h).map(t=>({h,t}))).sort((a,b)=>(a.t.due||'9999').localeCompare(b.t.due||'9999'));
+function mesures(t){const d=t.d||{};return[d.toit&&`Toiture ${d.toit} m²`,d.facade&&`Façade ${d.facade} m²`,d.gout&&`Gouttières ${d.gout} ml`,d.velux&&`${d.velux} Velux`,d.autre,d.prix&&`Prix annoncé ${Math.round(d.prix).toLocaleString('fr-FR')} € HT`].filter(Boolean).join(' · ')}
+function doneDevisTasks(h){let n=0;for(const t of h.taches||[])if(!t.done&&t.type==='devis'){t.done=today();n++}return n}
+let tDraft=null;
+function openTache({type,tid}){
+  const ex=tid?cur.taches.find(x=>x.id===tid):null;
+  tDraft=ex?JSON.parse(JSON.stringify(ex)):{id:uid('t'),type:type||'devis',txt:'',due:addDays(1),done:false,created:today(),d:{presta:[...(cur.besoins||[])],toit:'',facade:'',gout:'',velux:'',autre:'',prix:'',notes:''}};
+  tDraft.d=tDraft.d||{presta:[]};tDraft._edit=!!ex;drawTache();$('tacheM').classList.add('open');
+}
+function drawTache(){
+  const t=tDraft,d=t.d,c=TT[t.type]?.c||'#5b6270',isD=t.type==='devis';
+  const f=(id,l,v,ph,unit)=>`<div><label class="sub">${l}</label><input id="${id}" type="number" inputmode="decimal" step="any" value="${esc(v||'')}" placeholder="${esc(ph||'')}">${unit?'':''}</div>`;
+  $('tacheBox').innerHTML=`<h2 style="margin:0 0 4px;font-size:19px;color:${c}">${t._edit?'Tâche':'Nouvelle tâche'} · ${esc(cur.nom||cur.adresse||'')}</h2>
+  <div class="seg" style="margin-top:8px">${Object.entries(TT).map(([k,v])=>`<button data-tt="${k}" class="${t.type===k?'on':''}" style="${t.type===k?`border-color:${v.c};background:color-mix(in srgb,${v.c} 16%,var(--card))`:''}">${esc(v.l)}</button>`).join('')}</div>
+  <div class="lab">À faire pour le</div>
+  <input id="tDue" type="date" value="${esc(t.due||'')}">
+  <div class="quick"><button data-td="0">Aujourd’hui</button><button data-td="1">Demain</button><button data-td="2">+2 j</button><button data-td="7">+1 sem.</button></div>
+  ${isD?`<div class="lab">Prestations à chiffrer</div>
+  <div class="needs">${BESOINS.map(b=>`<button class="need${(d.presta||[]).includes(b)?' sel':''}" data-tp="${esc(b)}">${esc(b)}</button>`).join('')}</div>
+  <div class="lab">Mesures relevées</div>
+  <div class="row">${f('tToit','Toiture (m²)',d.toit,toit(cur)?'≈ '+toit(cur)+' estimé':'')}${f('tFac','Façade (m²)',d.facade)}</div>
+  <div class="row" style="margin-top:6px">${f('tGout','Gouttières (ml)',d.gout)}${f('tVel','Velux (nombre)',d.velux)}</div>
+  <label class="sub" style="display:block;margin-top:6px">Autre mesure ou option</label><input id="tAut" value="${esc(d.autre||'')}" placeholder="Ex : faîtage 12 ml, 2 souches de cheminée">
+  <div class="lab">Prix annoncé au client (€ HT)</div><input id="tPrix" type="number" inputmode="decimal" step="any" value="${esc(d.prix||'')}" placeholder="Ex : 4 500">
+  <div class="lab">Notes techniques</div><textarea id="tNotes" placeholder="Type de tuiles, accès, échafaudage, couleur souhaitée, délai demandé…">${esc(d.notes||'')}</textarea>`
+  :`<div class="lab">Détail</div><textarea id="tTxt" placeholder="Ex : rappeler après 18h pour la réponse de madame">${esc(t.txt||'')}</textarea>`}
+  <div class="acts"><button class="btn ghost" id="tCancel">Annuler</button><button class="btn wide" id="tSave" style="background:${c}">Enregistrer</button></div>
+  ${t._edit?`<div class="acts">${isD?'<button class="btn wide" id="tPrep" style="background:#0fa3a3">Préparer le devis</button>':''}<button class="btn ok wide" id="tDone">Fait ✓</button><button class="btn del" id="tDel">Supprimer</button></div>`:(isD?'<div class="acts"><button class="btn ghost wide" id="tPrepNow">Enregistrer et préparer le devis maintenant</button></div>':'')}`;
+}
+function keepTache(){
+  const g=id=>$(id)?$(id).value.trim():undefined,t=tDraft,d=t.d;
+  if(g('tDue')!==undefined)t.due=g('tDue');if(g('tTxt')!==undefined)t.txt=g('tTxt');
+  const n=id=>{const v=g(id);return v===undefined?undefined:(v===''?'':(parseFloat(v.replace(',','.'))||''))};
+  for(const [k,id] of [['toit','tToit'],['facade','tFac'],['gout','tGout'],['velux','tVel'],['prix','tPrix']]){const v=n(id);if(v!==undefined)d[k]=v}
+  if(g('tAut')!==undefined)d.autre=g('tAut');if(g('tNotes')!==undefined)d.notes=g('tNotes');
+}
+function saveTache(){
+  const t=JSON.parse(JSON.stringify(tDraft));delete t._edit;
+  if(t.type!=='devis')t.d={};
+  const i=cur.taches.findIndex(x=>x.id===t.id);if(i>=0)cur.taches[i]=t;else cur.taches.push(t);
+  if(t.type==='devis'&&t.d.presta?.length)cur.besoins=[...new Set([...(cur.besoins||[]),...t.d.presta])];
+  if(!cur.statut)cur.statut='rdv';
+  persist();return t;
+}
+const TB=$('tacheBox');
+TB.addEventListener('click',async e=>{
+  const tt=e.target.closest('[data-tt]');if(tt){keepTache();tDraft.type=tt.dataset.tt;drawTache();return}
+  const td=e.target.closest('[data-td]');if(td){$('tDue').value=addDays(+td.dataset.td);return}
+  const tp=e.target.closest('[data-tp]');if(tp){keepTache();const b=tp.dataset.tp,p=tDraft.d.presta||[];tDraft.d.presta=p.includes(b)?p.filter(x=>x!==b):[...p,b];drawTache();return}
+  const id=e.target.id;
+  if(id==='tCancel'){$('tacheM').classList.remove('open');return}
+  if(id==='tSave'){keepTache();const t=saveTache();$('tacheM').classList.remove('open');await redraw();haptic();toast(`${TT[t.type].l} noté${t.due?' pour le '+fdateL(t.due):''}`);return}
+  if(id==='tPrepNow'||id==='tPrep'){keepTache();const t=saveTache();$('tacheM').classList.remove('open');await redraw();openDevisFromTask(t);return}
+  if(id==='tDone'){const t=cur.taches.find(x=>x.id===tDraft.id);if(t)t.done=today();persist();$('tacheM').classList.remove('open');await redraw();haptic();toast('Tâche terminée ✓');return}
+  if(id==='tDel'){if(!e.target.dataset.ok){e.target.dataset.ok=1;e.target.textContent='Confirmer ?';return}cur.taches=cur.taches.filter(x=>x.id!==tDraft.id);persist();$('tacheM').classList.remove('open');await redraw();toast('Tâche supprimée');return}
+});
+$('tacheM').addEventListener('click',e=>{if(e.target.id==='tacheM')$('tacheM').classList.remove('open')});
+function openDevisFromTask(t){
+  const d=t.d||{},cat=D.settings.catalogue,pick=kw=>cat.find(c=>c.d.toLowerCase().includes(kw));
+  const M={'Toiture / démoussage':['démoussage','toit'],'Hydrofuge':['hydrofuge','toit'],'Gouttières':['gouttières','gout'],'Velux':['velux','velux'],'Nettoyage façade':['nettoyage de façade','facade'],'Ravalement':['ravalement','facade'],'Humidité':['humidité','']};
+  const lignes=[];
+  for(const b of (d.presta&&d.presta.length?d.presta:cur.besoins)){const m=M[b];if(!m)continue;const c=pick(m[0]);if(!c)continue;const q=m[1]==='toit'?(+d.toit||toit(cur)||1):m[1]?(+d[m[1]]||1):1;lignes.push({d:c.d,q,u:c.u,p:c.p,t:c.t})}
+  const presta=d.presta&&d.presta.length?d.presta:cur.besoins;
+  dvCur={id:uid('d'),num:'',date:today(),objet:presta.join(', '),lignes,ech:presta.includes('Ravalement')?'ravalement':'acompte',delai:'',anticipe:false,statut:'brouillon',photoAvant:'',photoApres:'',signature:'',signeLe:'',isNew:true,tacheId:t.id,
+    infos:[mesures(t),d.notes].filter(Boolean).join('\n')};
+  if(!cur.statut)cur.statut='rdv';
+  drawDevis();$('dv').classList.add('open');$('dv').scrollTop=0;
+}
+function taskItem({h,t}){
+  const late=t.due&&t.due<today(),now=t.due===today();
+  const ms=t.type==='devis'?mesures(t):(t.txt||'');
+  return `<button class="item" data-topen="${esc(h.id)}|${esc(t.id)}"><span class="dot" style="background:${TT[t.type]?.c}"></span><span>${esc(TT[t.type]?.l||'Tâche')} · ${esc(h.nom||h.adresse||'Client')}<small><b class="rw ${late?'late':now?'now':''}">${t.due?(late?'En retard · '+fdate(t.due):now?'Aujourd’hui':'Pour le '+fdate(t.due)):'Sans date'}</b>${ms?' · '+esc(ms.slice(0,90)):''}</small></span></button>
+  <div class="lacts">${t.type==='devis'?`<button data-tprep="${esc(h.id)}|${esc(t.id)}" class="call" style="background:#0fa3a3;border-color:#0fa3a3">Préparer le devis</button>`:(h.tel&&['rappel','doc'].includes(t.type)?`<a class="call" href="tel:${esc(String(h.tel).replace(/\s/g,''))}">Appeler</a>`:'')}<button data-tdone="${esc(h.id)}|${esc(t.id)}">Fait ✓</button></div>`;
 }
 
 /* =================== Tournée optimisée =================== */
@@ -1368,7 +1469,8 @@ IB.addEventListener('click',async e=>{
   const dv={id:uid('d'),num:v.num||v.fname,date:v.date,objet:v.objet,lignes:[{d:v.objet||'Devis importé',q:1,u:'forfait',p:v.ht,t:v.tva}],ech:'acompte',delai:'',anticipe:false,
     statut:v.statut==='signe'?'signe':v.statut==='devis'?'envoye':'brouillon',signeLe:v.statut==='signe'?v.date:'',envoyeLe:v.statut==='devis'?v.date:'',importe:true,pdfId:k,photoAvant:'',photoApres:'',signature:''};
   const di=h.devis.findIndex(x=>x.num&&x.num===dv.num);if(di>=0){dv.id=h.devis[di].id;h.devis[di]=dv}else h.devis.push(dv);
-  h.statut=v.statut;
+  h.statut=v.statut;h.taches=h.taches||[];
+  if(v.statut!=='rdv')doneDevisTasks(h);
   if(v.statut==='devis'){const r=addDays(3,v.date);h.relance=r<today()?today():r}
   closeSheet();cur=h;persist();cur=null;
   $('importM').classList.remove('open');iDraft=null;closePanel();
@@ -1599,7 +1701,7 @@ $('fImport').onchange=async e=>{
   try{
     const data=JSON.parse(await f.text());
     const houses=data.version?data.houses:data;let n=0;
-    for(const [k,v] of Object.entries(houses||{})){if(v&&typeof v.lat==='number'&&typeof v.lng==='number'&&SMAP[v.statut]){migRdv(v);v.ventes=v.ventes||[];v.besoins=v.besoins||[];v.hist=v.hist||[];v.photos=v.photos||[];v.devis=v.devis||[];v.pdfs=v.pdfs||[];D.houses[k]=v;n++}}
+    for(const [k,v] of Object.entries(houses||{})){if(v&&typeof v.lat==='number'&&typeof v.lng==='number'&&SMAP[v.statut]){migRdv(v);v.taches=v.taches||[];v.ventes=v.ventes||[];v.besoins=v.besoins||[];v.hist=v.hist||[];v.photos=v.photos||[];v.devis=v.devis||[];v.pdfs=v.pdfs||[];D.houses[k]=v;n++}}
     if(data.version){if(data.settings)D.settings=Object.assign(D.settings,data.settings);D.seq=Math.max(D.seq||0,data.seq||0);for(const [k,v] of Object.entries(data.blobs||{})){await store.set(k,v);cache[k]=v}}
     save();render();closePanel();toast(n+' maisons importées');
   }catch(err){toast('Fichier illisible')}

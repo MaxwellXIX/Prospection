@@ -323,6 +323,8 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .isum{margin-top:10px;padding:12px;border-radius:12px;background:color-mix(in srgb,#0fa3a3 14%,var(--card));display:flex;flex-direction:column;gap:2px;font-size:14px}
 .isum b{font-size:16px}.isum .m{margin-top:6px;font-weight:600}
 .isum .lnk{align-self:flex-start;margin-top:6px;border:0;background:none;padding:0;color:color-mix(in srgb,#0fa3a3 75%,var(--ink));text-decoration:underline;font:600 13px Inter,sans-serif}
+.tag.aenvoyer{background:#faeeda;color:#633806}
+#sGo:disabled{opacity:.6}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -365,6 +367,7 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 <div class="full" id="doc"></div>
 <div class="full" id="photoFull"></div>
 <div id="sigPad"><div class="box"><b>Signature du client</b><p class="sub">Le client signe avec le doigt dans le cadre.</p><canvas id="sigCv"></canvas><div class="acts"><button class="btn ghost" id="sigClear">Effacer</button><button class="btn ghost" id="sigCancel">Annuler</button><button class="btn ok" id="sigOk">Valider la signature</button></div></div></div>
+<div class="modal" id="sendM"><div class="box" id="sendBox"></div></div>
 <div class="modal" id="tacheM"><div class="box" id="tacheBox"></div></div>
 <div class="modal" id="importM"><div class="box" id="importBox"></div></div>
 <input type="file" id="fDevis" accept="application/pdf,.pdf" hidden>
@@ -605,8 +608,8 @@ async function drawSheet(){
       <a class="gob" href="https://earth.google.com/web/@${h.lat},${h.lng},60a,180d,35y,0h,45t,0r">Google Earth</a>
     </div>`;
   }else if(T==='devis'){
-    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>${dv.num?'N° '+esc(dv.num):'Devis importé'}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':dv.statut==='perdu'?'Perdu':dv.importe?'À présenter':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ht)} HT</span></button>
-    ${dv.importe&&dv.statut!=='signe'?`<div class="lacts" style="margin-left:0">${dv.statut==='brouillon'?`<button data-dvsend="${esc(dv.id)}">Marquer envoyé</button>`:''}<button data-dvsign="${esc(dv.id)}">Marquer signé</button></div>`:''}`).join('')}
+    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>${dv.num?'N° '+esc(dv.num):'Devis importé'}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':dv.statut==='aenvoyer'?'À envoyer':dv.statut==='perdu'?'Perdu':dv.importe?'À présenter':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ht)} HT</span></button>
+    ${!['signe','perdu'].includes(dv.statut)?`<div class="lacts" style="margin-left:0"><button data-send="${esc(dv.id)}" class="call" style="background:#ba7517;border-color:#ba7517">${dv.statut==='envoye'?'Renvoyer':'Envoyer au client'}</button>${dv.importe&&['brouillon','aenvoyer'].includes(dv.statut)?`<button data-dvsend="${esc(dv.id)}">Marquer envoyé</button>`:''}${dv.importe?`<button data-dvsign="${esc(dv.id)}">Marquer signé</button>`:''}</div>`:''}`).join('')}
     ${h.pdfs.filter(f=>!h.devis.some(d=>d.pdfId===f.id)).map(f=>`<button class="li" data-pdf="${esc(f.id)}"><span>${esc(f.name)}<small>PDF joint le ${esc(fdateL(f.date))}</small></span><span class="r">Ouvrir</span></button>`).join('')}
     ${!h.devis.length&&!h.pdfs.length?'<p class="empty">Aucun devis pour ce client.</p>':''}</div>
     <div class="acts"><button class="btn wide" id="bNewDv">Nouveau devis</button><label class="btn ghost wide" style="display:grid;place-items:center">Joindre un PDF<input type="file" accept="application/pdf" id="iPdf" hidden></label></div>
@@ -622,7 +625,7 @@ async function drawSheet(){
   <div class="htop"><div class="ht"><h2 id="hTitle">${esc(h.adresse||'Adresse en cours…')}</h2><p class="sub">${sub}</p><button class="src ${h.source==='agence'?'agence':'tape'}" id="bSrc">${h.source==='agence'?'Origine : lead agence':'Origine : RDV en tape'} ⇄</button></div><button class="xbtn" id="bX" aria-label="Fermer">✕</button></div></div>
   ${ch?`<div class="info">Chantier signé à ${Math.round(ch.d)} m : ${esc(ch.h.adresse||'maison voisine')}.</div>`:''}
   ${(()=>{const ot=openTasks(h);const ask=h.statut==='rdv'&&h.rdvDate&&h.rdvDate<=today()&&!ot.length;
-    return (ask?`<div class="suite"><b>RDV ${h.rdvDate===today()?'du jour':'passé'} : que reste-t-il à faire ?</b><span class="sub">Si ce n’est pas signé, note la suite :</span><div class="tkb">${Object.entries(TT).map(([k,v])=>`<button data-nt="${k}" style="--c:${v.c}">${esc(v.l)}</button>`).join('')}</div></div>`:'')
+    return (ask?`<div class="suite"><b>RDV ${h.rdvDate===today()?'du jour':'passé'} : que reste-t-il à faire ?</b><span class="sub">Si ce n’est pas signé, note la suite :</span><div class="tkb">${Object.entries(TT).filter(([k])=>k!=='envoi').map(([k,v])=>`<button data-nt="${k}" style="--c:${v.c}">${esc(v.l)}</button>`).join('')}</div></div>`:'')
     +(ot.length?`<div class="tasks">${ot.map(t=>`<button data-tk="${esc(t.id)}" style="--c:${TT[t.type]?.c||'#5b6270'}" class="${t.due&&t.due<today()?'late':''}">${esc(TT[t.type]?.l||'Tâche')}${t.due?' · '+esc(fdate(t.due)):''}</button>`).join('')}<button data-nt="" class="add">+ Tâche</button></div>`:(!ask&&!h.isNew?`<div class="tasks"><button data-nt="" class="add">+ Tâche à faire</button></div>`:''));})()}
   <div class="stat">${STATUTS.map(s=>`<button class="st${h.statut===s.k?' sel':''}" style="--c:${s.c}" data-s="${s.k}"><span class="dot" style="background:${s.c}"></span>${esc(s.l)}</button>`).join('')}</div>
   <button class="more" id="bMore">Fiche complète ⌃</button>
@@ -652,6 +655,7 @@ SH.addEventListener('click',async e=>{
   if(ph){showPhoto(ph.dataset.ph);return}
   const dv=e.target.closest('[data-dv]');
   if(dv){keepInputs();const d0=cur.devis.find(x=>x.id===dv.dataset.dv);if(d0&&d0.importe&&d0.pdfId){openPdf(d0.pdfId);return}openDevis(dv.dataset.dv);return}
+  const sd=e.target.closest('[data-send]');if(sd){keepInputs();openSend(sd.dataset.send);return}
   const ds=e.target.closest('[data-dvsend]');
   if(ds){doneDevisTasks(cur);const d0=cur.devis.find(x=>x.id===ds.dataset.dvsend);d0.statut='envoye';d0.envoyeLe=today();if(cur.statut!=='signe'){cur.statut='devis';cur.relance=addDays(3)}persist();await redraw();toast('Devis envoyé : relance dans 3 jours');return}
   const dg=e.target.closest('[data-dvsign]');
@@ -847,7 +851,8 @@ async function drawDevis(){
   <p class="sub">Photo réelle :</p>${thumbs('photoAvant')}
   <p class="sub">Simulation (photo retouchée ou image IA) :</p>${thumbs('photoApres')}
   <div class="acts"><button class="btn" id="dvSave">Enregistrer</button><button class="btn ghost" id="dvView">Aperçu / PDF</button></div>
-  <div class="acts"><button class="btn ok wide" id="dvSign">Faire signer le client</button><button class="btn ghost wide" id="dvSent">Marquer envoyé</button></div>
+  <div class="acts"><button class="btn ok wide" id="dvSign">Faire signer le client</button><button class="btn wide" id="dvMail" style="background:#ba7517">Envoyer au client</button></div>
+  <div class="acts"><button class="btn ghost wide" id="dvSent">Marquer envoyé (sans l’envoyer d’ici)</button></div>
   ${v.isNew?'':'<div class="acts"><button class="btn del" id="dvDel">Supprimer ce devis</button></div>'}`;
 }
 const DV=$('dv');
@@ -873,6 +878,7 @@ DV.addEventListener('click',async e=>{
   if(id==='dvView'){keepDevis();saveDevis();showDoc()}
   if(id==='dvSign'){keepDevis();if(!dvCur.lignes.length){toast('Ajoute au moins une prestation');return}saveDevis();showDoc();openSig()}
   if(id==='dvSent'){keepDevis();saveDevis();markSent()}
+  if(id==='dvMail'){keepDevis();if(!dvCur.lignes.length){toast('Ajoute au moins une prestation');return}saveDevis();openSend(dvCur.id)}
   if(id==='dvCat'){keepDevis();openSettings(true)}
   if(id==='dvDel'){
     if(!e.target.dataset.ok){e.target.dataset.ok=1;e.target.textContent='Confirmer la suppression ?';return}
@@ -1097,6 +1103,8 @@ PN.addEventListener('click',e=>{
   if(card&&!e.target.closest('a')){const h=D.houses[card.dataset.card];closePanel();map.setView([h.lat,h.lng],18);setTimeout(()=>openHouse(h.id,null,null,{full:true}),300);return}
   const tdn=e.target.closest('[data-tdone]');
   if(tdn){const[hid,tid]=tdn.dataset.tdone.split('|');const t=D.houses[hid].taches.find(x=>x.id===tid);if(t)t.done=today();save();render();haptic();toast('Tâche terminée ✓');PN.dataset.c==='devis'?showDevisList('tous'):showTodo();return}
+  const tsd=e.target.closest('[data-tsend]');
+  if(tsd){const[hid,did]=tsd.dataset.tsend.split('|');const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});const d0=cur.devis.find(x=>x.id===did)||[...cur.devis].reverse().find(x=>x.statut==='aenvoyer')||cur.devis.at(-1);if(d0)openSend(d0.id)},300);return}
   const tpr=e.target.closest('[data-tprep]');
   if(tpr){const[hid,tid]=tpr.dataset.tprep.split('|');const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});const t=cur.taches.find(x=>x.id===tid);if(t)openDevisFromTask(t)},300);return}
   const top=e.target.closest('[data-topen]');
@@ -1154,17 +1162,82 @@ function showDevisList(f){
   <div class="acts" style="margin-top:4px"><button class="btn wide" id="bImpDv" style="background:#0fa3a3">+ Importer un devis PDF</button></div>
   ${(()=>{const ts=allTasks().filter(x=>x.t.type==='devis');return ts.length?`<div class="lab">Devis à faire · ${ts.length}</div>${ts.map(taskItem).join('')}`:''})()}
   <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés HT</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente HT</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
-  <div class="dchips">${[['tous','Tous'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
-  <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${d.num?'N° '+esc(d.num)+' · ':''}${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':d.statut==='perdu'?'Perdu':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ht)} HT</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
+  <div class="dchips">${[['tous','Tous'],['aenvoyer','À envoyer'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
+  <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${d.num?'N° '+esc(d.num)+' · ':''}${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':d.statut==='aenvoyer'?'À envoyer':d.statut==='perdu'?'Perdu':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ht)} HT</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
   setTab('devis');
 }
 
+/* =================== Envoi du devis par mail =================== */
+let sDraft=null,sFile=null;
+async function loadLib(src){await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+function dataUrlToBlob(u){const[h,b]=u.split(',');const bin=atob(b);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:(h.match(/:(.*?);/)||[])[1]||'application/pdf'})}
+async function genPdf(d){
+  if(!window.html2canvas)await loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  if(!window.jspdf)await loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const keep=dvCur;dvCur=JSON.parse(JSON.stringify(d));await showDoc();dvCur=keep;
+  const pages=[...$('doc').querySelectorAll('.page')];const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
+  for(let i=0;i<pages.length;i++){const c=await window.html2canvas(pages[i],{scale:2,backgroundColor:'#ffffff'});const img=c.toDataURL('image/jpeg',.9);const w=210,h=Math.min(297,c.height*w/c.width);if(i)pdf.addPage();pdf.addImage(img,'JPEG',0,0,w,h)}
+  $('doc').classList.remove('open');
+  return pdf.output('blob');
+}
+function sendMsg(d){
+  const S=D.settings,civ=cur.nom?(/^(m\.|mme|mr|monsieur|madame)/i.test(cur.nom)?cur.nom:'M. / Mme '+cur.nom):'Madame, Monsieur';
+  const ob=(d.objet||'').split(/\s[–-]\s|:/)[0].trim();
+  return `Bonjour ${civ},\n\nSuite à notre rendez-vous, vous trouverez ci-joint ${d.num?'le devis n° '+d.num:'votre devis'}${ob?' pour '+ob.charAt(0).toLowerCase()+ob.slice(1):''}.\nJe reste à votre disposition pour toute question ou ajustement.\n\nBien cordialement,\n${[S.prenom,S.nom].filter(Boolean).join(' ')}${S.tel?'\n'+S.tel:''}\n${S.societe}`;
+}
+async function openSend(did){
+  const d=cur.devis.find(x=>x.id===did);if(!d){toast('Devis introuvable');return}
+  const nm=(d.importe&&cur.pdfs.find(f=>f.id===d.pdfId)?.name)||('Devis_'+(d.num||today())+'_'+(cur.nom||'client').replace(/[^\wÀ-ÿ]+/g,'_'));
+  sDraft={did,to:cur.email||'',objet:`Votre devis ${D.settings.societe}${d.num?' n° '+d.num:''}`,msg:sendMsg(d),fname:nm+'.pdf',ready:false,done:false,err:false};
+  sFile=null;drawSend();$('sendM').classList.add('open');
+  try{
+    let b;
+    if(d.importe&&d.pdfId){b=dataUrlToBlob(await blob(d.pdfId))}
+    else b=await genPdf(d);
+    sFile=new File([b],sDraft.fname,{type:'application/pdf'});sDraft.ready=true;
+  }catch(err){sDraft.err=true;$('doc').classList.remove('open')}
+  keepSend();drawSend();
+}
+function drawSend(){
+  const v=sDraft;
+  if(v.done){$('sendBox').innerHTML=`<h2 style="margin:0 0 6px;font-size:19px">As-tu envoyé le devis ?</h2><p class="sub">Si oui, il passe en « Envoyé » et une relance est programmée dans 3 jours.</p>
+  <div class="acts"><button class="btn ok wide" id="sYes">Oui, envoyé</button><button class="btn ghost wide" id="sNo">Pas encore</button></div>`;return}
+  const wait=!v.ready&&!v.err;
+  $('sendBox').innerHTML=`<h2 style="margin:0 0 4px;font-size:19px;color:#ba7517">Envoyer le devis</h2>
+  <p class="sub">Part de ton compte Mail par défaut${D.settings.mail?' ('+esc(D.settings.mail)+')':''}.</p>
+  <div class="lab">À</div><input id="sTo" type="email" inputmode="email" value="${esc(v.to)}" placeholder="E-mail du client">
+  <div class="lab">Objet</div><input id="sObj" value="${esc(v.objet)}">
+  <div class="lab">Message</div><textarea id="sMsg" style="min-height:170px">${esc(v.msg)}</textarea>
+  <div class="lab">Pièce jointe</div><div class="info blue">${esc(v.fname)}${v.ready?'':v.err?' · le PDF n’a pas pu être préparé':' · préparation…'}</div>
+  ${v.err?'<p class="sub">Le mail partira sans pièce jointe : ouvre le devis (Aperçu / PDF), enregistre-le, puis joins-le dans Mail.</p>':''}
+  <div class="acts"><button class="btn ghost" id="sCancel">Annuler</button><button class="btn wide" id="sGo" style="background:#1f9d55"${wait?' disabled':''}>${wait?'Préparation du PDF…':'Ouvrir dans Mail'}</button></div>
+  <p class="sub" style="margin-top:8px">L’adresse du client est copiée : dans Mail, appuie dans « À » puis « Coller ».</p>`;
+}
+function keepSend(){if(!$('sTo'))return;sDraft.to=$('sTo').value.trim();sDraft.objet=$('sObj').value;sDraft.msg=$('sMsg').value}
+function markDevisSent(d){d.statut='envoye';d.envoyeLe=today();doneDevisTasks(cur);if(cur.statut!=='signe'){cur.statut='devis';cur.relance=addDays(3)}persist()}
+const mailto=v=>`mailto:${encodeURIComponent(v.to)}?subject=${encodeURIComponent(v.objet)}&body=${encodeURIComponent(v.msg)}`;
+$('sendBox').addEventListener('click',async e=>{
+  const id=e.target.id;
+  if(id==='sCancel'||id==='sNo'){$('sendM').classList.remove('open');if(id==='sNo')toast('Le devis reste à envoyer');return}
+  if(id==='sYes'){const d=cur.devis.find(x=>x.id===sDraft.did);if(d)markDevisSent(d);$('sendM').classList.remove('open');if($('dv').classList.contains('open')&&dvCur&&dvCur.id===sDraft.did){dvCur.statut='envoye';await redrawDv()}await redraw();haptic();toast('Devis envoyé · relance dans 3 jours');return}
+  if(id==='sGo'){
+    keepSend();const v=sDraft;
+    try{if(v.to)navigator.clipboard.writeText(v.to).catch(()=>{})}catch(err){}
+    if(v.to&&v.to!==cur.email){cur.email=v.to;autosave()}
+    if(sFile&&navigator.canShare&&navigator.canShare({files:[sFile]})){
+      try{await navigator.share({files:[sFile],title:v.objet,text:v.msg});v.done=true;drawSend()}
+      catch(err){if(err&&err.name!=='AbortError'){location.href=mailto(v);v.done=true;setTimeout(drawSend,800)}}
+    }else{location.href=mailto(v);if(sFile)toast('Joins le PDF depuis Fichiers dans Mail');v.done=true;setTimeout(drawSend,800)}
+  }
+});
+$('sendM').addEventListener('click',e=>{if(e.target.id==='sendM')$('sendM').classList.remove('open')});
+
 /* =================== Tâches après RDV =================== */
-const TT={devis:{l:'Devis à faire',c:'#0fa3a3'},rappel:{l:'Rappeler',c:'#2f6fe0'},repasser:{l:'Repasser',c:'#f28c28'},doc:{l:'Envoyer un document',c:'#7b3fe4'},autre:{l:'Autre',c:'#5b6270'}};
+const TT={envoi:{l:'Devis à envoyer',c:'#ba7517'},devis:{l:'Devis à faire',c:'#0fa3a3'},rappel:{l:'Rappeler',c:'#2f6fe0'},repasser:{l:'Repasser',c:'#f28c28'},doc:{l:'Envoyer un document',c:'#7b3fe4'},autre:{l:'Autre',c:'#5b6270'}};
 const openTasks=h=>(h.taches||[]).filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
 const allTasks=()=>Object.values(D.houses).flatMap(h=>openTasks(h).map(t=>({h,t}))).sort((a,b)=>(a.t.due||'9999').localeCompare(b.t.due||'9999'));
 function mesures(t){const d=t.d||{};return[d.toit&&`Toiture ${d.toit} m²`,d.facade&&`Façade ${d.facade} m²`,d.gout&&`Gouttières ${d.gout} ml`,d.velux&&`${d.velux} Velux`,d.autre,d.prix&&`Prix annoncé ${Math.round(d.prix).toLocaleString('fr-FR')} € HT`].filter(Boolean).join(' · ')}
-function doneDevisTasks(h){let n=0;for(const t of h.taches||[])if(!t.done&&t.type==='devis'){t.done=today();n++}return n}
+function doneDevisTasks(h){let n=0;for(const t of h.taches||[])if(!t.done&&(t.type==='devis'||t.type==='envoi')){t.done=today();n++}return n}
 let tDraft=null;
 function openTache({type,tid}){
   const ex=tid?cur.taches.find(x=>x.id===tid):null;
@@ -1175,7 +1248,7 @@ function drawTache(){
   const t=tDraft,d=t.d,c=TT[t.type]?.c||'#5b6270',isD=t.type==='devis';
   const f=(id,l,v,ph,unit)=>`<div><label class="sub">${l}</label><input id="${id}" type="number" inputmode="decimal" step="any" value="${esc(v||'')}" placeholder="${esc(ph||'')}">${unit?'':''}</div>`;
   $('tacheBox').innerHTML=`<h2 style="margin:0 0 4px;font-size:19px;color:${c}">${t._edit?'Tâche':'Nouvelle tâche'} · ${esc(cur.nom||cur.adresse||'')}</h2>
-  <div class="seg" style="margin-top:8px">${Object.entries(TT).map(([k,v])=>`<button data-tt="${k}" class="${t.type===k?'on':''}" style="${t.type===k?`border-color:${v.c};background:color-mix(in srgb,${v.c} 16%,var(--card))`:''}">${esc(v.l)}</button>`).join('')}</div>
+  <div class="seg" style="margin-top:8px">${Object.entries(TT).filter(([k])=>k!=='envoi'||t.type==='envoi').map(([k,v])=>`<button data-tt="${k}" class="${t.type===k?'on':''}" style="${t.type===k?`border-color:${v.c};background:color-mix(in srgb,${v.c} 16%,var(--card))`:''}">${esc(v.l)}</button>`).join('')}</div>
   <div class="lab">À faire pour le</div>
   <input id="tDue" type="date" value="${esc(t.due||'')}">
   <div class="quick"><button data-td="0">Aujourd’hui</button><button data-td="1">Demain</button><button data-td="2">+2 j</button><button data-td="7">+1 sem.</button></div>
@@ -1234,7 +1307,7 @@ function taskItem({h,t}){
   const late=t.due&&t.due<today(),now=t.due===today();
   const ms=t.type==='devis'?mesures(t):(t.txt||'');
   return `<button class="item" data-topen="${esc(h.id)}|${esc(t.id)}"><span class="dot" style="background:${TT[t.type]?.c}"></span><span>${esc(TT[t.type]?.l||'Tâche')} · ${esc(h.nom||h.adresse||'Client')}<small><b class="rw ${late?'late':now?'now':''}">${t.due?(late?'En retard · '+fdate(t.due):now?'Aujourd’hui':'Pour le '+fdate(t.due)):'Sans date'}</b>${ms?' · '+esc(ms.slice(0,90)):''}</small></span></button>
-  <div class="lacts">${t.type==='devis'?`<button data-tprep="${esc(h.id)}|${esc(t.id)}" class="call" style="background:#0fa3a3;border-color:#0fa3a3">Préparer le devis</button>`:(h.tel&&['rappel','doc'].includes(t.type)?`<a class="call" href="tel:${esc(String(h.tel).replace(/\s/g,''))}">Appeler</a>`:'')}<button data-tdone="${esc(h.id)}|${esc(t.id)}">Fait ✓</button></div>`;
+  <div class="lacts">${t.type==='envoi'?`<button data-tsend="${esc(h.id)}|${esc(t.devisId||'')}" class="call" style="background:#ba7517;border-color:#ba7517">Envoyer au client</button>`:t.type==='devis'?`<button data-tprep="${esc(h.id)}|${esc(t.id)}" class="call" style="background:#0fa3a3;border-color:#0fa3a3">Préparer le devis</button>`:(h.tel&&['rappel','doc'].includes(t.type)?`<a class="call" href="tel:${esc(String(h.tel).replace(/\s/g,''))}">Appeler</a>`:'')}<button data-tdone="${esc(h.id)}|${esc(t.id)}">Fait ✓</button></div>`;
 }
 
 /* =================== Tournée optimisée =================== */
@@ -1459,7 +1532,7 @@ function drawImport(err){
   const v=iDraft;
   if(err||!v.adresse||!v.nom)v._edit=true;
   const seg=`<div class="lab">Où en est ce devis ?</div>
-  <div class="seg">${[['rdv','À présenter'],['devis','Envoyé'],['signe','Signé']].map(([k,l])=>`<button data-is="${k}" class="${v.statut===k?'on':''}">${l}</button>`).join('')}</div>
+  <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['rdv','À présenter'],['aenvoyer','À envoyer'],['devis','Envoyé'],['signe','Signé']].map(([k,l])=>`<button data-is="${k}" class="${v.statut===k?'on':''}">${l}</button>`).join('')}</div>
   <div class="lab">Origine</div>
   <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['tape','RDV en tape'],['agence','Lead agence']].map(([k,l])=>`<button data-io="${k}" class="${v.source===k?'on':''}">${l}</button>`).join('')}</div>
   <div class="acts"><button class="btn ghost" id="iCancel">Annuler</button><button class="btn wide" id="iOk" style="background:#0fa3a3">Créer la fiche</button></div>`;
@@ -1507,10 +1580,11 @@ IB.addEventListener('click',async e=>{
   const k=uid('f');await store.set(k,v.dataUrl);cache[k]=v.dataUrl;
   h.pdfs.push({id:k,name:v.fname,date:today()});
   const dv={id:uid('d'),num:v.num||'',date:v.date,objet:v.objet,lignes:[{d:v.objet||'Devis importé',q:1,u:'forfait',p:v.ht,t:v.tva}],ech:'acompte',delai:'',anticipe:false,
-    statut:v.statut==='signe'?'signe':v.statut==='devis'?'envoye':'brouillon',signeLe:v.statut==='signe'?v.date:'',envoyeLe:v.statut==='devis'?v.date:'',importe:true,pdfId:k,photoAvant:'',photoApres:'',signature:''};
+    statut:v.statut==='signe'?'signe':v.statut==='devis'?'envoye':v.statut==='aenvoyer'?'aenvoyer':'brouillon',signeLe:v.statut==='signe'?v.date:'',envoyeLe:v.statut==='devis'?v.date:'',importe:true,pdfId:k,photoAvant:'',photoApres:'',signature:''};
   const di=h.devis.findIndex(x=>x.num&&x.num===dv.num);if(di>=0){dv.id=h.devis[di].id;h.devis[di]=dv}else h.devis.push(dv);
-  h.statut=v.statut;h.taches=h.taches||[];
-  if(v.statut!=='rdv')doneDevisTasks(h);
+  h.taches=h.taches||[];
+  if(v.statut==='aenvoyer'){h.statut=ex&&['rdv','devis','futur'].includes(ex.statut)?ex.statut:'rdv';doneDevisTasks(h);h.taches.push({id:uid('t'),type:'envoi',due:today(),done:false,created:today(),devisId:dv.id,d:{}})}
+  else{h.statut=v.statut;if(v.statut!=='rdv')doneDevisTasks(h)}
   if(v.statut==='devis'){const r=addDays(3,v.date);h.relance=r<today()?today():r}
   closeSheet();cur=h;persist();cur=null;
   $('importM').classList.remove('open');iDraft=null;closePanel();

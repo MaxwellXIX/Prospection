@@ -1402,7 +1402,7 @@ const num=x=>parseFloat(String(x).replace(/[\s  ]/g,'').replace(',','.'))||0;
 function parseDevisLines(lines){
   const o={};const full=lines.join('\n');
   const n=full.match(/N°\s*:?\s*([A-Z]{0,3}\d{2,4}[-/]\d{1,5})/i);if(n)o.num=n[1];
-  const d=full.match(/(?:Établi|Etabli|Date)\s*(?:le|:)?\s*(\d{1,2})\s+([a-zéûè]+)\s+(\d{4})/i);
+  const d=full.match(/(?:Établi|Etabli|Date)\s*(?:le|:)?\s*(\d{1,2})(?:er)?\s+([a-zéûè]+)\s+(\d{4})/i);
   if(d&&MOISN[d[2].toLowerCase()])o.date=`${d[3]}-${String(MOISN[d[2].toLowerCase()]).padStart(2,'0')}-${d[1].padStart(2,'0')}`;
   else{const d2=full.match(/(?:Établi|Etabli|Date)[^\d\n]{0,12}(\d{1,2})\/(\d{1,2})\/(\d{4})/i);if(d2)o.date=`${d2[3]}-${d2[2].padStart(2,'0')}-${d2[1].padStart(2,'0')}`}
   const i0=lines.findIndex(l=>/^CLIENT\b/i.test(l)),i1=lines.findIndex((l,i)=>i>i0&&/^OBJET\b/i.test(l));
@@ -1412,12 +1412,31 @@ function parseDevisLines(lines){
   o.adresse=lab(/Adresse(?:\s+des\s+travaux)?\s*:\s*(.+?)(?=\s+(?:Téléphone|Tél|E-mail|Mail|Nom)\b|$)/i);
   o.tel=lab(/(?:Téléphone|Tél\.?|Portable)\s*:\s*((?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4})/i);
   o.email=lab(/(?:E-mail|Mail)\s*:\s*([^\s|]+@[^\s|]+)/i);
-  if(i1>=0){let ob=lines[i1].replace(/^OBJET\s*:?\s*/i,'');for(let k=i1+1;k<lines.length&&k<i1+3;k++){if(/^(EN BREF|MONTANT|DÉTAIL|DETAIL)/i.test(lines[k]))break;ob+=' '+lines[k]}o.objet=ob.trim()}
+  if(i1>=0){let ob=lines[i1].replace(/^OBJET\s*:?\s*/i,'');for(let k=i1+1;k<lines.length&&k<i1+4;k++){if(/^(EN BREF|MONTANT|DÉTAIL|DETAIL|PHASE|DÉSIGNATION|DESIGNATION)/i.test(lines[k]))break;ob+=' '+lines[k]}o.objet=ob.trim()}
   const ht=lines.filter(l=>/TOTAL\s+HT/i.test(l)).map(l=>l.match(/(\d[\d\s  ]*,\d{2})\s*€(?!.*\d,\d{2}\s*€)/)).filter(Boolean).pop();
   if(ht)o.ht=num(ht[1]);
   else{const k=lines.findIndex(l=>/MONTANT HT/i.test(l));if(k>=0){const m=(lines[k+1]||'').match(/(\d[\d\s  ]*,\d{2})\s*€/);if(m)o.ht=num(m[1])}}
   const t=full.match(/TVA\s*(\d{1,2}(?:[,.]\d)?)\s*%/i);o.tva=t?num(t[1]):10;
   if(/sign[ée]\s+le\s+\d|bon pour accord\s*:\s*\S{3}/i.test(full))o.signe=true;
+  // Deuxième lecture : tableaux « Libellé | valeur » ou libellé seul suivi de la valeur
+  const nz=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9° ]/g,' ').replace(/\s+/g,' ').trim();
+  const LAB={client:'nom',nom:'nom','nom du client':'nom',adresse:'adr','adresse du client':'adr','adresse des travaux':'adrT','lieu des travaux':'adrT','adresse du chantier':'adrT',telephone:'tel',tel:'tel',portable:'tel',mobile:'tel','e mail':'mail',email:'mail',mail:'mail','date du devis':'date',date:'date','devis n°':'num','n° de devis':'num','numero de devis':'num','n°':'num'};
+  const kv={};
+  lines.forEach((l,i)=>{
+    const m=l.match(/^\s*\|?\s*([^|:]{2,30}?)\s*(?:\||:)\s*(.+)$/);
+    if(m&&LAB[nz(m[1])]){const k=LAB[nz(m[1])];if(!kv[k])kv[k]=m[2].split(' | ')[0].trim();return}
+    const k=LAB[nz(l)];if(k&&!kv[k]&&lines[i+1]&&!LAB[nz(lines[i+1].split(/\s*[|:]/)[0])])kv[k]=lines[i+1].split(' | ')[0].trim();
+  });
+  const cp=x=>x.replace(/\b(\d{2})\s(\d{3})\b/g,'$1$2').replace(/\s+/g,' ').trim();
+  if(!o.nom&&kv.nom)o.nom=kv.nom;
+  if(!o.adresse&&(kv.adrT||kv.adr))o.adresse=cp(kv.adrT||kv.adr);
+  if(o.adresse)o.adresse=cp(o.adresse);
+  if(!o.tel&&kv.tel){const t=kv.tel.match(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/);if(t)o.tel=t[0]}
+  if(o.tel)o.tel=o.tel.replace(/[^\d+]/g,'').replace(/^(?:\+33)/,'0').replace(/(\d{2})(?=\d)/g,'$1 ');
+  if(!o.email){const own=(D.settings.mail||'').toLowerCase();const ms=(full.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g)||[]).filter(x=>x.toLowerCase()!==own&&!/ecotraittoit|eco-trait|ecotrait/i.test(x));if(kv.mail&&/@/.test(kv.mail))o.email=kv.mail;else if(ms[0])o.email=ms[0]}
+  if(!o.num&&kv.num){const n2=kv.num.match(/[A-Z]{0,3}\d[\w/-]*/i);if(n2)o.num=n2[0]}
+  if(!o.date&&kv.date){const dd=kv.date.match(/(\d{1,2})(?:er)?\s+([a-zéûè]+)\s+(\d{4})/i);if(dd&&MOISN[dd[2].toLowerCase()])o.date=`${dd[3]}-${String(MOISN[dd[2].toLowerCase()]).padStart(2,'0')}-${dd[1].padStart(2,'0')}`;else{const d3=kv.date.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(d3)o.date=`${d3[3]}-${d3[2].padStart(2,'0')}-${d3[1].padStart(2,'0')}`}}
+  if(o.objet)o.objet=o.objet.replace(/^DE\s+LA\s+PRESTATION\s*:?\s*/i,'').trim();
   for(const k of Object.keys(o))if(o[k]===''||o[k]==null)delete o[k];
   return o;
 }

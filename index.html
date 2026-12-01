@@ -605,7 +605,7 @@ async function drawSheet(){
       <a class="gob" href="https://earth.google.com/web/@${h.lat},${h.lng},60a,180d,35y,0h,45t,0r">Google Earth</a>
     </div>`;
   }else if(T==='devis'){
-    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>${dv.num?'N° '+esc(dv.num):'Devis importé'}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':dv.statut==='perdu'?'Perdu':dv.importe?'À présenter':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ttc)}</span></button>
+    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>${dv.num?'N° '+esc(dv.num):'Devis importé'}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':dv.statut==='perdu'?'Perdu':dv.importe?'À présenter':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ht)} HT</span></button>
     ${dv.importe&&dv.statut!=='signe'?`<div class="lacts" style="margin-left:0">${dv.statut==='brouillon'?`<button data-dvsend="${esc(dv.id)}">Marquer envoyé</button>`:''}<button data-dvsign="${esc(dv.id)}">Marquer signé</button></div>`:''}`).join('')}
     ${h.pdfs.filter(f=>!h.devis.some(d=>d.pdfId===f.id)).map(f=>`<button class="li" data-pdf="${esc(f.id)}"><span>${esc(f.name)}<small>PDF joint le ${esc(fdateL(f.date))}</small></span><span class="r">Ouvrir</span></button>`).join('')}
     ${!h.devis.length&&!h.pdfs.length?'<p class="empty">Aucun devis pour ce client.</p>':''}</div>
@@ -1149,13 +1149,13 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.
 function showDevisList(f){
   const all=Object.values(D.houses).flatMap(h=>h.devis.map(d=>({h,d}))).sort((a,b)=>(b.d.date||'').localeCompare(a.d.date||''));
   const list=all.filter(x=>f==='tous'||x.d.statut===f);
-  const sum=st=>all.filter(x=>x.d.statut===st).reduce((s,x)=>s+devisTotal(x.d).ttc,0);
+  const sum=st=>all.filter(x=>x.d.statut===st).reduce((s,x)=>s+devisTotal(x.d).ht,0);
   openPanel(`<div class="grab"></div><h2>Devis</h2>
   <div class="acts" style="margin-top:4px"><button class="btn wide" id="bImpDv" style="background:#0fa3a3">+ Importer un devis PDF</button></div>
   ${(()=>{const ts=allTasks().filter(x=>x.t.type==='devis');return ts.length?`<div class="lab">Devis à faire · ${ts.length}</div>${ts.map(taskItem).join('')}`:''})()}
-  <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
+  <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés HT</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente HT</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
   <div class="dchips">${[['tous','Tous'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
-  <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${d.num?'N° '+esc(d.num)+' · ':''}${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':d.statut==='perdu'?'Perdu':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ttc)}</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
+  <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${d.num?'N° '+esc(d.num)+' · ':''}${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':d.statut==='perdu'?'Perdu':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ht)} HT</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
   setTab('devis');
 }
 
@@ -1678,8 +1678,8 @@ const showStats=()=>{
   const m30=from(30);
   const env30=dvs.filter(d=>(d.envoyeLe||d.signeLe||'')>=m30).length;
   const sig30=dvs.filter(d=>d.statut==='signe'&&d.signeLe>=m30);
-  const ca30=sig30.reduce((s,d)=>s+devisTotal(d).ttc,0);
-  const caTot=dvs.filter(d=>d.statut==='signe').reduce((s,d)=>s+devisTotal(d).ttc,0);
+  const ca30=sig30.reduce((s,d)=>s+devisTotal(d).ht,0);
+  const caTot=dvs.filter(d=>d.statut==='signe').reduce((s,d)=>s+devisTotal(d).ht,0);
   const d=per(1),w=per(7),m=per(30);
   const ouvertes=all.filter(h=>['rdv','devis','signe','futur','aucun','refus'].includes(h.statut)).length;
   const gagnes=all.filter(h=>['rdv','devis','signe'].includes(h.statut)).length;
@@ -1690,9 +1690,9 @@ const showStats=()=>{
   const bes={};for(const h of all.filter(h=>['rdv','devis','signe'].includes(h.statut)))for(const b of h.besoins)bes[b]=(bes[b]||0)+1;
   const bmax=Math.max(1,...Object.values(bes));
   openPanel(`<div class="grab"></div><h2>Stats</h2>
-  <div class="kpis"><div class="kpi"><b>${eur(ca30).replace(',00','')}</b><span>signé sur 30 jours</span></div><div class="kpi"><b>${sig30.length}</b><span>signatures sur 30 jours</span></div><div class="kpi"><b>${envTot?Math.round(sigTot/envTot*100):0} %</b><span>devis → signés</span></div></div>
+  <div class="kpis"><div class="kpi"><b>${eur(ca30).replace(',00','')}</b><span>signé HT sur 30 jours</span></div><div class="kpi"><b>${sig30.length}</b><span>signatures sur 30 jours</span></div><div class="kpi"><b>${envTot?Math.round(sigTot/envTot*100):0} %</b><span>devis → signés</span></div></div>
   <div class="kpis" style="margin-top:8px"><div class="kpi"><b>${taux} %</b><span>portes ouvertes → RDV</span></div><div class="kpi"><b>${w.rdv}</b><span>RDV sur 7 jours</span></div><div class="kpi"><b>${env30}</b><span>devis envoyés sur 30 jours</span></div></div>
-  <div class="lab">Aujourd’hui : ${d.portes} passages, ${d.rdv} RDV · 30 jours : ${m.portes} passages, ${m.rdv} RDV · total signé : ${eur(caTot)}</div>
+  <div class="lab">Aujourd’hui : ${d.portes} passages, ${d.rdv} RDV · 30 jours : ${m.portes} passages, ${m.rdv} RDV · total signé : ${eur(caTot)} HT</div>
   <div class="lab">Tape ou leads : qui signe le mieux ?</div>
   ${(()=>{const r=k=>{const hs=all.filter(h=>(h.source==='agence')===(k==='agence')&&['rdv','devis','signe','futur','aucun','refus'].includes(h.statut));const sg=hs.filter(h=>h.statut==='signe').length;return{n:hs.length,sg,p:hs.length?Math.round(sg/hs.length*100):0}};const t=r('tape'),a=r('agence');
     return t.n+a.n?`<div class="bars"><div class="r"><span>RDV en tape</span><span class="t"><i style="width:${t.p}%;background:#2f9e6e"></i></span><span class="n">${t.p} %</span></div><div class="r"><span>Leads agence</span><span class="t"><i style="width:${a.p}%;background:#e8559a"></i></span><span class="n">${a.p} %</span></div></div><p class="sub">Part des contacts qui ont signé : ${t.sg}/${t.n} en tape, ${a.sg}/${a.n} en leads.</p>`:'<p class="empty">Pas encore assez de contacts.</p>'})()}

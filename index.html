@@ -325,6 +325,15 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .isum .lnk{align-self:flex-start;margin-top:6px;border:0;background:none;padding:0;color:color-mix(in srgb,#0fa3a3 75%,var(--ink));text-decoration:underline;font:600 13px Inter,sans-serif}
 .tag.aenvoyer{background:#faeeda;color:#633806}
 #sGo:disabled{opacity:.6}
+.drow{display:flex;align-items:center;gap:8px;padding:0}
+.drow .dmain{flex:1;min-width:0;border:0;background:none;text-align:left;padding:11px 0;color:var(--ink);font:15px Inter,sans-serif;display:flex;flex-direction:column}
+.drow .dmain b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drow .dht{font-weight:700;margin-top:2px}
+.stbtn{border:0;font:700 12px Inter,sans-serif;padding:7px 10px;border-radius:20px;cursor:pointer;flex:none}
+.tag.brouillon{background:var(--soft);color:var(--mute)}
+.stop{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 15px Inter,sans-serif;text-align:left}
+.stop small{margin-left:auto;color:var(--mute);font-size:12px;font-weight:600}
+.stop.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--card))}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -367,6 +376,7 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 <div class="full" id="doc"></div>
 <div class="full" id="photoFull"></div>
 <div id="sigPad"><div class="box"><b>Signature du client</b><p class="sub">Le client signe avec le doigt dans le cadre.</p><canvas id="sigCv"></canvas><div class="acts"><button class="btn ghost" id="sigClear">Effacer</button><button class="btn ghost" id="sigCancel">Annuler</button><button class="btn ok" id="sigOk">Valider la signature</button></div></div></div>
+<div class="modal" id="stM"><div class="box" id="stBox"></div></div>
 <div class="modal" id="sendM"><div class="box" id="sendBox"></div></div>
 <div class="modal" id="tacheM"><div class="box" id="tacheBox"></div></div>
 <div class="modal" id="importM"><div class="box" id="importBox"></div></div>
@@ -608,7 +618,7 @@ async function drawSheet(){
       <a class="gob" href="https://earth.google.com/web/@${h.lat},${h.lng},60a,180d,35y,0h,45t,0r">Google Earth</a>
     </div>`;
   }else if(T==='devis'){
-    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>${dv.num?'N° '+esc(dv.num):'Devis importé'}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag ${esc(dv.statut)}">${dv.statut==='signe'?'Signé':dv.statut==='envoye'?'Envoyé':dv.statut==='aenvoyer'?'À envoyer':dv.statut==='perdu'?'Perdu':dv.importe?'À présenter':'Brouillon'}</span><span class="r">${eur(devisTotal(dv).ht)} HT</span></button>
+    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>${numOk(dv.num)?'N° '+esc(dv.num):'Devis'}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag stbtn ${esc(dv.statut)}" data-stm="${esc(h.id)}|${esc(dv.id)}">${dLab(dv.statut)} ▾</span><span class="r">${eur(devisTotal(dv).ht)} HT</span></button>
     ${!['signe','perdu'].includes(dv.statut)?`<div class="lacts" style="margin-left:0"><button data-send="${esc(dv.id)}" class="call" style="background:#ba7517;border-color:#ba7517">${dv.statut==='envoye'?'Renvoyer':'Envoyer au client'}</button>${dv.importe&&['brouillon','aenvoyer'].includes(dv.statut)?`<button data-dvsend="${esc(dv.id)}">Marquer envoyé</button>`:''}${dv.importe?`<button data-dvsign="${esc(dv.id)}">Marquer signé</button>`:''}</div>`:''}`).join('')}
     ${h.pdfs.filter(f=>!h.devis.some(d=>d.pdfId===f.id)).map(f=>`<button class="li" data-pdf="${esc(f.id)}"><span>${esc(f.name)}<small>PDF joint le ${esc(fdateL(f.date))}</small></span><span class="r">Ouvrir</span></button>`).join('')}
     ${!h.devis.length&&!h.pdfs.length?'<p class="empty">Aucun devis pour ce client.</p>':''}</div>
@@ -636,6 +646,7 @@ const SH=$('sheet');
 function haptic(){try{if(navigator.vibrate&&navigator.vibrate(12))return}catch(e){}try{$('hapSw').click()}catch(e){}}
 function autosave(){if(cur&&cur.statut)persist()}
 SH.addEventListener('click',async e=>{
+  const stm=e.target.closest('[data-stm]');if(stm){keepInputs();const[hid,did]=stm.dataset.stm.split('|');openStMenu(hid,did);return}
   const st=e.target.closest('.st');
   if(st){keepInputs();cur.statut=st.dataset.s;
     if(cur.statut==='absent')cur.relance=cur.relance&&cur.relance>today()?cur.relance:addDays(2);
@@ -1110,6 +1121,8 @@ PN.addEventListener('click',e=>{
   const top=e.target.closest('[data-topen]');
   if(top){const[hid,tid]=top.dataset.topen.split('|');const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid);openTache({tid})},300);return}
   const df=e.target.closest('[data-df]');if(df){showDevisList(df.dataset.df);return}
+  const stm=e.target.closest('[data-stm]');if(stm){const[hid,did]=stm.dataset.stm.split('|');openStMenu(hid,did);return}
+  const dop=e.target.closest('[data-dopen]');if(dop){const h=D.houses[dop.dataset.dopen];closePanel();map.setView([h.lat,h.lng],18);setTimeout(()=>openHouse(h.id,null,null,{tab:'devis',full:true}),300);return}
   const gk=e.target.closest('[data-gmk]');if(gk){gMonth=gk.dataset.gmk;showGains();PN.scrollTop=0;return}
   const gm=e.target.closest('[data-gm]');if(gm){const[y,m]=gMonth.split('-').map(Number);const d=new Date(y,m-1+(+gm.dataset.gm),1);gMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;showGains();return}
   const vr=e.target.closest('[data-vrow]');if(vr){const h=D.houses[vr.dataset.vrow];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(h.id,null,null,{tab:'hist',full:true}),300);return}
@@ -1154,7 +1167,8 @@ function setTab(t){document.querySelectorAll('#tabs button').forEach(b=>b.classL
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;
   if(t==='carte'){closeSheet();closePanel();return}
   ({todo:showTodo,devis:()=>showDevisList('tous'),gains:showGains,stats:showStats,menu:showMenu})[t]();setTab(t)};
-function showDevisList(f){
+let curDf='tous';
+function showDevisList(f){curDf=f;
   const all=Object.values(D.houses).flatMap(h=>h.devis.map(d=>({h,d}))).sort((a,b)=>(b.d.date||'').localeCompare(a.d.date||''));
   const list=all.filter(x=>f==='tous'||x.d.statut===f);
   const sum=st=>all.filter(x=>x.d.statut===st).reduce((s,x)=>s+devisTotal(x.d).ht,0);
@@ -1163,9 +1177,50 @@ function showDevisList(f){
   ${(()=>{const ts=allTasks().filter(x=>x.t.type==='devis');return ts.length?`<div class="lab">Devis à faire · ${ts.length}</div>${ts.map(taskItem).join('')}`:''})()}
   <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés HT</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente HT</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
   <div class="dchips">${[['tous','Tous'],['aenvoyer','À envoyer'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
-  <div class="list">${list.map(({h,d})=>`<button class="li" data-dvh="${esc(h.id)}|${esc(d.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${d.num?'N° '+esc(d.num)+' · ':''}${esc(fdateL(d.date))}</small></span><span class="tag ${esc(d.statut)}">${d.statut==='signe'?'Signé':d.statut==='envoye'?'Envoyé':d.statut==='aenvoyer'?'À envoyer':d.statut==='perdu'?'Perdu':'Brouillon'}</span><span class="r">${eur(devisTotal(d).ht)} HT</span></button>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
+  <div class="list">${list.map(({h,d})=>`<div class="li drow"><button class="dmain" data-dopen="${esc(h.id)}"><b>${esc(h.nom||h.adresse||'Client')}</b><small>${numOk(d.num)?'N° '+esc(d.num)+' · ':''}${esc(fdateL(d.date))}</small><span class="dht">${eur(devisTotal(d).ht)} HT</span></button><button class="tag stbtn ${esc(d.statut)}" data-stm="${esc(h.id)}|${esc(d.id)}">${dLab(d.statut)} ▾</button></div>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
   setTab('devis');
 }
+
+/* =================== Menu rapide de statut de devis =================== */
+const DST=[['aenvoyer','À envoyer','#ba7517','ajouté aux tâches'],['envoye','Envoyé','#1f9d55','relance J+3'],['signe','Signé','#7b3fe4','ouvre la vente'],['perdu','Perdu','#888780',''],['brouillon','À présenter','#b4b2a9','']];
+const dLab=st=>({signe:'Signé',envoye:'Envoyé',aenvoyer:'À envoyer',perdu:'Perdu'})[st]||'À présenter';
+const numOk=n=>n&&/\d/.test(n)&&n.length<=20;
+let stCtx=null;
+function openStMenu(hid,did){
+  const h=(cur&&cur.id===hid)?cur:D.houses[hid];const d=h.devis.find(x=>x.id===did);if(!d)return;
+  stCtx={hid,did};
+  $('stBox').innerHTML=`<b style="font-size:16px">${esc(h.nom||h.adresse||'Client')}${numOk(d.num)?' · N° '+esc(d.num):''}</b>
+  <p class="sub" style="margin:2px 0 6px">${eur(devisTotal(d).ht)} HT · statut du devis</p>
+  ${DST.map(([k,l,c,hint])=>`<button class="stop${d.statut===k||(k==='brouillon'&&!['aenvoyer','envoye','signe','perdu'].includes(d.statut))?' on':''}" data-st="${k}" style="--c:${c}"><span class="dot" style="background:${c}"></span>${l}${hint?`<small>${hint}</small>`:''}</button>`).join('')}
+  <div class="acts">${d.statut!=='signe'?'<button class="btn wide" id="stSend" style="background:#ba7517">Envoyer au client</button>':''}${d.pdfId?'<button class="btn ghost wide" id="stPdf">Ouvrir le PDF</button>':''}</div>`;
+  $('stM').classList.add('open');
+}
+async function applyStatus(hid,did,st){
+  const inSheet=cur&&cur.id===hid;
+  if(st==='signe'){
+    $('stM').classList.remove('open');
+    const go=async()=>{const d0=cur.devis.find(x=>x.id===did);d0.statut='signe';d0.signeLe=today();doneDevisTasks(cur);cur.statut='signe';cur.relance='';persist();await redraw();
+      if(!cur.ventes.some(v=>v.devisId===did))openVente({prefill:{devisId:did,date:today(),lignes:d0.importe?[{cat:guessCat(d0.objet||d0.lignes[0]?.d),ht:devisTotal(d0).ht}]:Object.entries(d0.lignes.reduce((g,l)=>{const c=guessCat(l.d);g[c]=(g[c]||0)+(+l.q||0)*(+l.p||0);return g},{})).map(([cat,ht])=>({cat,ht}))}})};
+    if(inSheet){await go();return}
+    const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});await go()},300);return;
+  }
+  const h=inSheet?cur:D.houses[hid];const d=h.devis.find(x=>x.id===did);h.taches=h.taches||[];
+  const closeEnvoi=()=>{for(const t of h.taches)if(!t.done&&t.type==='envoi'&&(!t.devisId||t.devisId===did))t.done=today()};
+  if(st==='aenvoyer'){d.statut='aenvoyer';if(!h.taches.some(t=>!t.done&&t.type==='envoi'&&t.devisId===did))h.taches.push({id:uid('t'),type:'envoi',due:today(),done:false,created:today(),devisId:did,d:{}});if(h.statut==='devis'&&!h.devis.some(x=>x.statut==='envoye'))h.statut='rdv'}
+  if(st==='envoye'){d.statut='envoye';d.envoyeLe=today();closeEnvoi();for(const t of h.taches)if(!t.done&&t.type==='devis')t.done=today();if(h.statut!=='signe'){h.statut='devis';h.relance=addDays(3)}}
+  if(st==='perdu'){d.statut='perdu';closeEnvoi();if(h.statut==='devis'&&!h.devis.some(x=>x.statut==='envoye')){h.statut='aucun';h.relance=''}}
+  if(st==='brouillon'){d.statut='brouillon';closeEnvoi()}
+  if(inSheet){persist();await redraw()}else{save();render()}
+  $('stM').classList.remove('open');haptic();
+  toast(`Statut : ${dLab(st)}${st==='envoye'?' · relance le '+fdate(h.relance||addDays(3)):st==='aenvoyer'?' · ajouté aux tâches':''}`);
+  if(PN.classList.contains('open')){PN.dataset.c==='devis'?showDevisList(curDf):PN.dataset.c==='todo'?showTodo():0}
+}
+$('stBox').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-st]');if(b){await applyStatus(stCtx.hid,stCtx.did,b.dataset.st);return}
+  if(e.target.id==='stPdf'){const h=(cur&&cur.id===stCtx.hid)?cur:D.houses[stCtx.hid];const d=h.devis.find(x=>x.id===stCtx.did);$('stM').classList.remove('open');openPdf(d.pdfId);return}
+  if(e.target.id==='stSend'){$('stM').classList.remove('open');const {hid,did}=stCtx;if(cur&&cur.id===hid){openSend(did);return}const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});openSend(did)},300)}
+});
+$('stM').addEventListener('click',e=>{if(e.target.id==='stM')$('stM').classList.remove('open')});
 
 /* =================== Envoi du devis par mail =================== */
 let sDraft=null,sFile=null;

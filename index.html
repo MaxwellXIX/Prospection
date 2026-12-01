@@ -334,6 +334,9 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .stop{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 15px Inter,sans-serif;text-align:left}
 .stop small{margin-left:auto;color:var(--mute);font-size:12px;font-weight:600}
 .stop.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--card))}
+.sw{position:relative;overflow:hidden}
+.sw .swc{position:relative;z-index:1;background:var(--card);transition:transform .22s ease;width:100%}
+.swbin{position:absolute;right:0;top:0;bottom:0;width:84px;border:0;background:#d93636;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:700 12px Inter,sans-serif;z-index:0}
 .hap{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.st{transition:none}}
 
@@ -618,7 +621,7 @@ async function drawSheet(){
       <a class="gob" href="https://earth.google.com/web/@${h.lat},${h.lng},60a,180d,35y,0h,45t,0r">Google Earth</a>
     </div>`;
   }else if(T==='devis'){
-    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<button class="li" data-dv="${esc(dv.id)}"><span>${numOk(dv.num)?'N° '+esc(dv.num):'Devis'}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag stbtn ${esc(dv.statut)}" data-stm="${esc(h.id)}|${esc(dv.id)}">${dLab(dv.statut)} ▾</span><span class="r">${eur(devisTotal(dv).ht)} HT</span></button>
+    body=`<div class="list" style="margin-top:6px">${h.devis.map(dv=>`<div class="sw"><button class="swbin" data-ddel="${esc(h.id)}|${esc(dv.id)}" aria-label="Supprimer le devis"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Supprimer</button><button class="li swc" data-dv="${esc(dv.id)}"><span>${numOk(dv.num)?'N° '+esc(dv.num):'Devis'}<small>${esc(fdateL(dv.date))} · ${esc(dv.lignes.length)} ligne(s)</small></span><span class="tag stbtn ${esc(dv.statut)}" data-stm="${esc(h.id)}|${esc(dv.id)}">${dLab(dv.statut)} ▾</span><span class="r">${eur(devisTotal(dv).ht)} HT</span></button></div>
     ${!['signe','perdu'].includes(dv.statut)?`<div class="lacts" style="margin-left:0"><button data-send="${esc(dv.id)}" class="call" style="background:#ba7517;border-color:#ba7517">${dv.statut==='envoye'?'Renvoyer':'Envoyer au client'}</button>${dv.importe&&['brouillon','aenvoyer'].includes(dv.statut)?`<button data-dvsend="${esc(dv.id)}">Marquer envoyé</button>`:''}${dv.importe?`<button data-dvsign="${esc(dv.id)}">Marquer signé</button>`:''}</div>`:''}`).join('')}
     ${h.pdfs.filter(f=>!h.devis.some(d=>d.pdfId===f.id)).map(f=>`<button class="li" data-pdf="${esc(f.id)}"><span>${esc(f.name)}<small>PDF joint le ${esc(fdateL(f.date))}</small></span><span class="r">Ouvrir</span></button>`).join('')}
     ${!h.devis.length&&!h.pdfs.length?'<p class="empty">Aucun devis pour ce client.</p>':''}</div>
@@ -1177,7 +1180,7 @@ function showDevisList(f){curDf=f;
   ${(()=>{const ts=allTasks().filter(x=>x.t.type==='devis');return ts.length?`<div class="lab">Devis à faire · ${ts.length}</div>${ts.map(taskItem).join('')}`:''})()}
   <div class="kpis" style="margin-top:12px"><div class="kpi"><b>${Math.round(sum('signe')).toLocaleString('fr-FR')} €</b><span>signés HT</span></div><div class="kpi"><b>${Math.round(sum('envoye')).toLocaleString('fr-FR')} €</b><span>en attente HT</span></div><div class="kpi"><b>${all.length}</b><span>devis au total</span></div></div>
   <div class="dchips">${[['tous','Tous'],['aenvoyer','À envoyer'],['brouillon','Brouillons'],['envoye','Envoyés'],['signe','Signés']].map(([k,l])=>`<button data-df="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
-  <div class="list">${list.map(({h,d})=>`<div class="li drow"><button class="dmain" data-dopen="${esc(h.id)}"><b>${esc(h.nom||h.adresse||'Client')}</b><small>${numOk(d.num)?'N° '+esc(d.num)+' · ':''}${esc(fdateL(d.date))}</small><span class="dht">${eur(devisTotal(d).ht)} HT</span></button><button class="tag stbtn ${esc(d.statut)}" data-stm="${esc(h.id)}|${esc(d.id)}">${dLab(d.statut)} ▾</button></div>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
+  <div class="list">${list.map(({h,d})=>`<div class="sw"><button class="swbin" data-ddel="${esc(h.id)}|${esc(d.id)}" aria-label="Supprimer le devis"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Supprimer</button><div class="li drow swc"><button class="dmain" data-dopen="${esc(h.id)}"><b>${esc(h.nom||h.adresse||'Client')}</b><small>${numOk(d.num)?'N° '+esc(d.num)+' · ':''}${esc(fdateL(d.date))}</small><span class="dht">${eur(devisTotal(d).ht)} HT</span></button><button class="tag stbtn ${esc(d.statut)}" data-stm="${esc(h.id)}|${esc(d.id)}">${dLab(d.statut)} ▾</button></div></div>`).join('')||'<p class="empty">Aucun devis ici. Crée-les depuis la fiche d’une maison, onglet Devis.</p>'}</div>`);
   setTab('devis');
 }
 
@@ -1221,6 +1224,62 @@ $('stBox').addEventListener('click',async e=>{
   if(e.target.id==='stSend'){$('stM').classList.remove('open');const {hid,did}=stCtx;if(cur&&cur.id===hid){openSend(did);return}const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});openSend(did)},300)}
 });
 $('stM').addEventListener('click',e=>{if(e.target.id==='stM')$('stM').classList.remove('open')});
+
+/* =================== Glisser pour supprimer un devis =================== */
+let swEl=null,swX=0,swY=0,swDx=0,swDrag=false,swBlock=false;
+const swClose=(except)=>document.querySelectorAll('.sw.open').forEach(x=>{if(x!==except){x.classList.remove('open');x.querySelector('.swc').style.transform=''}});
+document.addEventListener('touchstart',e=>{const c=e.target.closest('.swc');swEl=c;swDrag=false;swDx=0;if(!c)return;swX=e.touches[0].clientX;swY=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchmove',e=>{if(!swEl)return;const dx=e.touches[0].clientX-swX,dy=e.touches[0].clientY-swY;
+  if(!swDrag){if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.3){swDrag=true;swClose(swEl.parentElement)}else if(Math.abs(dy)>10){swEl=null;return}else return}
+  const base=swEl.parentElement.classList.contains('open')?-84:0;swDx=Math.max(-100,Math.min(0,base+dx));swEl.style.transition='none';swEl.style.transform=`translateX(${swDx}px)`},{passive:true});
+document.addEventListener('touchend',()=>{if(!swEl)return;const w=swEl.parentElement;swEl.style.transition='';
+  if(swDrag){const open=swDx<-40;w.classList.toggle('open',open);swEl.style.transform=open?'translateX(-84px)':'';swBlock=true;setTimeout(()=>swBlock=false,350)}
+  swEl=null},{passive:true});
+document.addEventListener('click',e=>{
+  if(swBlock){e.stopPropagation();e.preventDefault();return}
+  const w=e.target.closest('.sw.open');
+  if(w&&!e.target.closest('.swbin')){e.stopPropagation();e.preventDefault();swClose();return}
+  if(!e.target.closest('.sw'))swClose();
+},true);
+let delCtx=null,undoData=null,undoTimer=null;
+function askDelDevis(hid,did){
+  const h=(cur&&cur.id===hid)?cur:D.houses[hid];const d=h.devis.find(x=>x.id===did);if(!d)return;
+  const vs=(h.ventes||[]).filter(v=>v.devisId===did&&!v.annule);
+  delCtx={hid,did};
+  $('stBox').innerHTML=`<b style="font-size:17px">Supprimer ce devis ?</b>
+  <p class="sub" style="margin:4px 0 0">${esc(h.nom||h.adresse||'Client')}${numOk(d.num)?' · N° '+esc(d.num):''} · ${eur(devisTotal(d).ht)} HT. ${d.pdfId?'Le PDF joint est supprimé aussi. ':''}La fiche client reste.</p>
+  ${vs.length?`<label class="chk"><input type="checkbox" id="delV" checked><span>Supprimer aussi la vente enregistrée dans Gains (${eur(vs.reduce((a,v)=>a+venteHT(v),0))} HT)</span></label>`:''}
+  <div class="acts"><button class="btn ghost wide" id="delNo">Annuler</button><button class="btn wide" id="delYes" style="background:#d93636">Supprimer</button></div>`;
+  $('stM').classList.add('open');
+}
+async function doDelDevis(withVente){
+  const {hid,did}=delCtx;const inSheet=cur&&cur.id===hid;const h=inSheet?cur:D.houses[hid];
+  const d=h.devis.find(x=>x.id===did);if(!d)return;
+  const snap={hid,devis:JSON.parse(JSON.stringify(h.devis)),pdfs:JSON.parse(JSON.stringify(h.pdfs||[])),taches:JSON.parse(JSON.stringify(h.taches||[])),ventes:JSON.parse(JSON.stringify(h.ventes||[])),statut:h.statut,relance:h.relance,pdfKey:d.pdfId||null};
+  h.devis=h.devis.filter(x=>x.id!==did);
+  if(d.pdfId)h.pdfs=(h.pdfs||[]).filter(f=>f.id!==d.pdfId);
+  h.taches=(h.taches||[]).filter(t=>!(t.type==='envoi'&&t.devisId===did));
+  if(withVente)h.ventes=(h.ventes||[]).filter(v=>v.devisId!==did);
+  if(h.statut==='devis'&&!h.devis.some(x=>x.statut==='envoye')){h.statut=h.rdvDate?'rdv':'aucun';h.relance=''}
+  if(inSheet){persist();await redraw()}else{save();render()}
+  $('stM').classList.remove('open');haptic();
+  if(undoData&&undoData.pdfKey)store.del(undoData.pdfKey).catch(()=>{});
+  undoData=snap;clearTimeout(undoTimer);
+  const t=$('toast');t.innerHTML='Devis supprimé · <u data-undo="1" style="font-weight:700">Annuler</u>';t.dataset.id='';t.classList.add('show');clearTimeout(tt);
+  tt=setTimeout(()=>t.classList.remove('show'),6000);
+  undoTimer=setTimeout(()=>{if(undoData===snap){if(snap.pdfKey)store.del(snap.pdfKey).catch(()=>{});undoData=null}},6500);
+  if(PN.classList.contains('open')&&PN.dataset.c==='devis')showDevisList(curDf);
+}
+async function undoDel(){
+  const u=undoData;if(!u)return;undoData=null;clearTimeout(undoTimer);
+  const inSheet=cur&&cur.id===u.hid;const h=inSheet?cur:D.houses[u.hid];
+  Object.assign(h,{devis:u.devis,pdfs:u.pdfs,taches:u.taches,ventes:u.ventes,statut:u.statut,relance:u.relance});
+  if(inSheet){persist();await redraw()}else{save();render()}
+  $('toast').classList.remove('show');toast('Devis restauré');
+  if(PN.classList.contains('open')&&PN.dataset.c==='devis')showDevisList(curDf);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ddel]');if(!b)return;e.stopPropagation();e.preventDefault();swClose();askDelDevis(...b.dataset.ddel.split('|'))},true);
+$('stBox').addEventListener('click',async e=>{if(e.target.id==='delNo'){$('stM').classList.remove('open');return}if(e.target.id==='delYes'){await doDelDevis(!!($('delV')&&$('delV').checked))}});
 
 /* =================== Envoi du devis par mail =================== */
 let sDraft=null,sFile=null;
@@ -1928,7 +1987,7 @@ document.addEventListener('visibilitychange',()=>{if(wakeOn&&!wake&&document.vis
 /* Toast */
 let tt;
 function toast(html,id){const t=$('toast');t.innerHTML=html;t.dataset.id=id||'';t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),id?7000:3000)}
-$('toast').onclick=()=>{const id=$('toast').dataset.id;$('toast').classList.remove('show');if(id&&D.houses[id])openHouse(id)};
+$('toast').onclick=e=>{if(e.target.closest('[data-undo]')){undoDel();return}const id=$('toast').dataset.id;$('toast').classList.remove('show');if(id&&D.houses[id])openHouse(id)};
 
 function applyBrand(){
   const S=D.settings,r=document.documentElement.style,dark=matchMedia('(prefers-color-scheme: dark)').matches;

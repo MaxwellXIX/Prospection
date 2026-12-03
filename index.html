@@ -1128,7 +1128,7 @@ PN.addEventListener('click',e=>{
   const dop=e.target.closest('[data-dopen]');if(dop){const h=D.houses[dop.dataset.dopen];closePanel();map.setView([h.lat,h.lng],18);setTimeout(()=>openHouse(h.id,null,null,{tab:'devis',full:true}),300);return}
   const gk=e.target.closest('[data-gmk]');if(gk){gMonth=gk.dataset.gmk;showGains();PN.scrollTop=0;return}
   const gm=e.target.closest('[data-gm]');if(gm){const[y,m]=gMonth.split('-').map(Number);const d=new Date(y,m-1+(+gm.dataset.gm),1);gMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;showGains();return}
-  const vr=e.target.closest('[data-vrow]');if(vr){const h=D.houses[vr.dataset.vrow];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(h.id,null,null,{tab:'hist',full:true}),300);return}
+  const vr=e.target.closest('[data-vrow]');if(vr){const[hid,vid]=vr.dataset.vrow.split('|');const h=D.houses[hid];if(!h)return;gainsEdit=true;cur=JSON.parse(JSON.stringify(h));openVente({vid});return}
   const rd=e.target.closest('[data-rdel]');if(rd){keepRemu();D.settings.remu.cats.splice(+rd.dataset.rdel,1);showRemu();return}
   {const i=e.target.id;
    if(i==='bRemu'){showRemu();return}
@@ -1722,7 +1722,8 @@ function guessCat(d){
     ||/goutti|descente|zinguerie/.test(t)&&has('Gouttières')||/couverture|toiture|tuile|ardoise|velux|démoussage|faîtage/.test(t)&&has('Couverture')
     ||cats()[0]?.n||'';
 }
-let vDraft=null;
+let vDraft=null,gainsEdit=false;
+function closeVenteM(){$('venteM').classList.remove('open');if(gainsEdit){gainsEdit=false;cur=null;if(PN.classList.contains('open')&&PN.dataset.c==='gains')showGains()}}
 function openVente({vid,prefill}){
   const ex=vid?cur.ventes.find(v=>v.id===vid):null;
   vDraft=ex?JSON.parse(JSON.stringify(ex)):{id:uid('v'),date:today(),annule:false,lignes:[{cat:cats()[0]?.n||'',ht:0}]};
@@ -1740,7 +1741,7 @@ function drawVente(){
   <div class="totals" id="vTot"></div>
   ${v._edit?`<label class="chk"><input type="checkbox" id="vAnn"${v.annule?' checked':''}><span>Vente annulée (rétractation) : ne plus la compter</span></label>`:''}
   <div class="acts"><button class="btn ghost" id="vLater">${v._edit?'Annuler':'Plus tard'}</button><button class="btn ok wide" id="vOk">Enregistrer</button></div>
-  ${v._edit?'<div class="acts"><button class="btn del" id="vDelAll">Supprimer cette vente</button></div>':''}`;
+  ${v._edit?`<div class="acts">${gainsEdit?'<button class="btn ghost wide" id="vFiche">Voir la fiche client</button>':''}<button class="btn del" id="vDelAll">Supprimer cette vente</button></div>`:''}`;
   vTotals();
 }
 function keepVente(){
@@ -1755,16 +1756,17 @@ VB.addEventListener('click',async e=>{
   const d=e.target.closest('[data-vdel]');if(d){keepVente();vDraft.lignes.splice(+d.dataset.vdel,1);if(!vDraft.lignes.length)vDraft.lignes.push({cat:cats()[0]?.n||'',ht:0});drawVente();return}
   const id=e.target.id;
   if(id==='vAdd'){keepVente();vDraft.lignes.push({cat:cats()[0]?.n||'',ht:0});drawVente()}
-  if(id==='vLater'){$('venteM').classList.remove('open')}
+  if(id==='vLater'){closeVenteM()}
+  if(id==='vFiche'){const hid=cur.id;gainsEdit=false;$('venteM').classList.remove('open');cur=null;const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],19);setTimeout(()=>openHouse(hid,null,null,{tab:'hist',full:true}),300);return}
   if(id==='vOk'){keepVente();if(!venteHT(vDraft)){toast('Indique au moins un montant HT');return}
     const v=JSON.parse(JSON.stringify(vDraft));delete v._edit;v.lignes=v.lignes.filter(l=>+l.ht);
     const i=cur.ventes.findIndex(x=>x.id===v.id);if(i>=0)cur.ventes[i]=v;else cur.ventes.push(v);
     if(cur.statut!=='signe')cur.statut='signe';
-    persist();$('venteM').classList.remove('open');await redraw();haptic();toast(`Vente enregistrée : ${eur(venteHT(v))} HT · commission ${eur(venteComm(v))}`)}
+    persist();if(gainsEdit){if(v.date&&v.date.slice(0,7)!==gMonth)gMonth=v.date.slice(0,7);closeVenteM()}else{$('venteM').classList.remove('open');await redraw()}haptic();toast(`Vente enregistrée : ${eur(venteHT(v))} HT · commission ${eur(venteComm(v))}`)}
   if(id==='vDelAll'){if(!e.target.dataset.ok){e.target.dataset.ok=1;e.target.textContent='Confirmer ?';return}
-    cur.ventes=cur.ventes.filter(x=>x.id!==vDraft.id);persist();$('venteM').classList.remove('open');await redraw();toast('Vente supprimée')}
+    cur.ventes=cur.ventes.filter(x=>x.id!==vDraft.id);persist();if(gainsEdit)closeVenteM();else{$('venteM').classList.remove('open');await redraw()}toast('Vente supprimée')}
 });
-$('venteM').addEventListener('click',e=>{if(e.target.id==='venteM')$('venteM').classList.remove('open')});
+$('venteM').addEventListener('click',e=>{if(e.target.id==='venteM')closeVenteM()});
 
 let gMonth=today().slice(0,7);
 const ventesAll=()=>Object.values(D.houses).flatMap(h=>(h.ventes||[]).map(v=>({h,v})));
@@ -1803,7 +1805,7 @@ function showGains(){
   ${(()=>{const o={tape:{ca:0,c:0,n:0},agence:{ca:0,c:0,n:0}};for(const x of ok){const k=x.h.source==='agence'?'agence':'tape';o[k].ca+=venteHT(x.v);o[k].c+=venteComm(x.v);o[k].n++}
     return ok.length?`<div class="list">${[['tape','RDV en tape'],['agence','Leads agence']].map(([k,l])=>`<div class="li"><span>${l}<small>${o[k].n} vente${o[k].n>1?'s':''} · ${eur(o[k].ca)} HT</small></span><span class="r">${eur(o[k].c)}</span></div>`).join('')}</div>`:'<p class="empty">Aucune vente ce mois-ci.</p>'})()}
   <div class="lab">Ventes du mois</div>
-  ${mv.length?`<div class="list">${mv.map(({h,v})=>`<button class="li" data-vrow="${esc(h.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${esc(fdateL(v.date))} · ${esc(v.lignes.map(l=>l.cat).join(', '))}</small></span>${v.annule?'<span class="tag annule">Annulée</span>':''}<span class="r">${eur(venteHT(v))}</span></button>`).join('')}</div>`:'<p class="empty">Passe une maison en « Signé » pour enregistrer une vente.</p>'}
+  ${mv.length?`<div class="list">${mv.map(({h,v})=>`<button class="li" data-vrow="${esc(h.id)}|${esc(v.id)}"><span>${esc(h.nom||h.adresse||'Client')}<small>${esc(fdateL(v.date))} · ${esc(v.lignes.map(l=>l.cat).join(', '))}</small></span>${v.annule?'<span class="tag annule">Annulée</span>':''}<span class="r">${eur(venteHT(v))}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;color:var(--mute)" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>`).join('')}</div>`:'<p class="empty">Passe une maison en « Signé » pour enregistrer une vente.</p>'}
   <div class="lab">Année ${yy}</div>
   <div class="kpis"><div class="kpi" style="--k:#7b3fe4"><b>${e0(yca)}</b><span>CA HT de l’année</span></div><div class="kpi" style="--k:#1f9d55"><b>${e0(yc)}</b><span>commissions brutes</span></div><div class="kpi" style="--k:#e0a800"><b>${e0(yc/nbm)}</b><span>commission moyenne par mois travaillé</span></div></div>
   <div class="yr yh"><span></span><span></span><span>CA HT</span><span>Comm.</span></div>

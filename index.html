@@ -331,6 +331,7 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .drow .dht{font-weight:700;margin-top:2px}
 .stbtn{border:0;font:700 12px Inter,sans-serif;padding:7px 10px;border-radius:20px;cursor:pointer;flex:none}
 .tag.brouillon{background:var(--soft);color:var(--mute)}
+.absg{display:grid;grid-template-columns:1fr 1fr;gap:10px}.absg button{border:2px solid var(--c);background:var(--card);color:var(--ink);border-radius:14px;padding:14px 8px;font:700 15px Inter,sans-serif;display:flex;flex-direction:column;align-items:center;gap:4px}.absg .ic{font-size:24px}.absg small{font:500 12px Inter,sans-serif;color:var(--mut,#6b7280)}
 .stop{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 15px Inter,sans-serif;text-align:left}
 .stop small{margin-left:auto;color:var(--mute);font-size:12px;font-weight:600}
 .stop.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--card))}
@@ -380,6 +381,9 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 <div class="full" id="photoFull"></div>
 <div id="sigPad"><div class="box"><b>Signature du client</b><p class="sub">Le client signe avec le doigt dans le cadre.</p><canvas id="sigCv"></canvas><div class="acts"><button class="btn ghost" id="sigClear">Effacer</button><button class="btn ghost" id="sigCancel">Annuler</button><button class="btn ok" id="sigOk">Valider la signature</button></div></div></div>
 <div class="modal" id="stM"><div class="box" id="stBox"></div></div>
+<div class="modal" id="absM"><div class="box"><b style="font-size:17px;display:flex;align-items:center;gap:8px"><span class="dot" style="background:#f28c28;width:13px;height:13px"></span>Absent</b><p class="sub" id="absSub" style="margin:4px 0 12px">As-tu laissé un flyer ?</p>
+<div class="absg"><button data-abs="flyer" style="--c:#a0642d"><span class="ic">✉</span>Oui, flyer déposé<small>Repasser dans 7 j</small></button><button data-abs="absent" style="--c:#f28c28"><span class="ic">🚪</span>Non, juste absent<small>Repasser dans 2 j</small></button></div>
+<div class="acts"><button class="btn ghost wide" data-abs="">Annuler</button></div></div></div>
 <div class="modal" id="sendM"><div class="box" id="sendBox"></div></div>
 <div class="modal" id="tacheM"><div class="box" id="tacheBox"></div></div>
 <div class="modal" id="importM"><div class="box" id="importBox"></div></div>
@@ -398,6 +402,7 @@ const STATUTS=[
   {k:'lead',l:'Lead agence',c:'#e8559a'},
   {k:'repere',l:'Besoin repéré',c:'#f2c200'},
   {k:'absent',l:'Absent, repasser',c:'#f28c28'},
+  {k:'flyer',l:'Absent, flyer déposé',c:'#a0642d',hide:1},
   {k:'rdv',l:'RDV pris',c:'#1f9d55'},
   {k:'devis',l:'Devis envoyé',c:'#0fa3a3'},
   {k:'signe',l:'Signé',c:'#7b3fe4'},
@@ -588,7 +593,7 @@ async function drawSheet(){
   if(ch)lines.unshift(`<p><b>Effet chantier</b><br>« Nous refaisons la maison de vos voisins au ${esc((ch.h.adresse||'').split(',')[0])}. Tant qu’on est dans le secteur, je peux regarder la vôtre ? »</p>`);
   const avis=h.statut==='signe'&&h.tel?(D.settings.avis?`<a class="btn ghost wide gob" style="min-height:50px" href="${smsLink(h.tel,`Bonjour${h.nom?' M. / Mme '+h.nom:''}, merci pour votre confiance ! Si vous êtes satisfait, un petit avis nous aiderait beaucoup : ${D.settings.avis} — ${D.settings.prenom} ${D.settings.nom}, ${D.settings.societe}`)}">Demander un avis Google</a>`:'<p class="sub">Ajoute ton lien d’avis Google dans Menu → Entreprise et tarifs pour le demander en un geste.</p>'):'';
   const vht=(h.ventes||[]).filter(v=>!v.annule).reduce((a,v)=>a+venteHT(v),0);
-  const sub=h.isNew?'Nouvelle maison · touche un statut pour l’enregistrer':`${esc(SMAP[h.statut]?.l||'')}${vht?' · '+eur(vht)+' HT':''}${h.rdvDate?' · RDV '+esc(fdateL(h.rdvDate))+(h.rdvHeure?' '+esc(h.rdvHeure):''):''}${h.relance?' · relance '+esc(fdate(h.relance)):''}`;
+  const sub=h.isNew?'Nouvelle maison · touche un statut pour l’enregistrer':`${esc(SMAP[h.statut]?.l||'')}${h.statut==='flyer'?(()=>{const x=[...h.hist].reverse().find(y=>y.s==='flyer');return x?' le '+esc(fdate(x.d)):''})():''}${vht?' · '+eur(vht)+' HT':''}${h.rdvDate?' · RDV '+esc(fdateL(h.rdvDate))+(h.rdvHeure?' '+esc(h.rdvHeure):''):''}${h.relance?' · relance '+esc(fdate(h.relance)):''}`;
   let body='';
   if(T==='visite'){
     const thumbs=await Promise.all(h.photos.map(async k=>`<img src="${esc(await blob(k)||'')}" data-ph="${esc(k)}" alt="Photo">`));
@@ -640,7 +645,7 @@ async function drawSheet(){
   ${(()=>{const ot=openTasks(h);const ask=h.statut==='rdv'&&h.rdvDate&&h.rdvDate<=today()&&!ot.length;
     return (ask?`<div class="suite"><b>RDV ${h.rdvDate===today()?'du jour':'passé'} : que reste-t-il à faire ?</b><span class="sub">Si ce n’est pas signé, note la suite :</span><div class="tkb">${Object.entries(TT).filter(([k])=>k!=='envoi').map(([k,v])=>`<button data-nt="${k}" style="--c:${v.c}">${esc(v.l)}</button>`).join('')}</div></div>`:'')
     +(ot.length?`<div class="tasks">${ot.map(t=>`<button data-tk="${esc(t.id)}" style="--c:${TT[t.type]?.c||'#5b6270'}" class="${t.due&&t.due<today()?'late':''}">${esc(TT[t.type]?.l||'Tâche')}${t.due?' · '+esc(fdate(t.due)):''}</button>`).join('')}<button data-nt="" class="add">+ Tâche</button></div>`:(!ask&&!h.isNew?`<div class="tasks"><button data-nt="" class="add">+ Tâche à faire</button></div>`:''));})()}
-  <div class="stat">${STATUTS.map(s=>`<button class="st${h.statut===s.k?' sel':''}" style="--c:${s.c}" data-s="${s.k}"><span class="dot" style="background:${s.c}"></span>${esc(s.l)}</button>`).join('')}</div>
+  <div class="stat">${STATUTS.filter(s=>!s.hide).map(s=>{const sel=h.statut===s.k||(s.k==='absent'&&h.statut==='flyer');const c=s.k==='absent'&&h.statut==='flyer'?SMAP.flyer.c:s.c;return `<button class="st${sel?' sel':''}" style="--c:${c}" data-s="${s.k}"><span class="dot" style="background:${c}"></span>${s.k==='absent'?(h.statut==='flyer'?'Absent, flyer':'Absent'):esc(s.l)}</button>`}).join('')}</div>
   <button class="more" id="bMore">Fiche complète ⌃</button>
   <div class="stabs">${[['visite','Visite'],['client','Client'],['devis','Devis'+(h.devis.length?' ('+h.devis.length+')':'')],['hist','Historique']].map(([k,l])=>`<button data-tab="${k}" class="${T===k?'on':''}">${esc(l)}</button>`).join('')}</div>
   <div class="tabc">${body}</div>`;
@@ -651,8 +656,8 @@ function autosave(){if(cur&&cur.statut)persist()}
 SH.addEventListener('click',async e=>{
   const stm=e.target.closest('[data-stm]');if(stm){keepInputs();const[hid,did]=stm.dataset.stm.split('|');openStMenu(hid,did);return}
   const st=e.target.closest('.st');
+  if(st&&st.dataset.s==='absent'){keepInputs();openAbsent();return}
   if(st){keepInputs();cur.statut=st.dataset.s;
-    if(cur.statut==='absent')cur.relance=cur.relance&&cur.relance>today()?cur.relance:addDays(2);
     if(cur.statut==='futur'&&!cur.relance)cur.relance=addDays(90);
     if(cur.statut==='devis')cur.relance=addDays(3);
     if(cur.statut==='signe'){cur.relance='';doneDevisTasks(cur)}
@@ -1028,7 +1033,7 @@ function findPoly(pt){
 function dist(a,b){const R=6371e3,t=Math.PI/180,dl=(b.lat-a.lat)*t,dg=(b.lng-a.lng)*t;const x=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 function todo(){
   const t=today();
-  return Object.values(D.houses).filter(h=>['absent','futur','rdv','repere','devis','lead'].includes(h.statut)&&(h.statut==='repere'||(h.statut==='lead'&&(!h.relance||h.relance<=t))||(h.relance&&h.relance<=t)||(h.statut==='absent'&&!h.relance)||(h.statut==='rdv'&&h.rdvDate&&h.rdvDate<t&&!openTasks(h).length)));
+  return Object.values(D.houses).filter(h=>['absent','flyer','futur','rdv','repere','devis','lead'].includes(h.statut)&&(h.statut==='repere'||(h.statut==='lead'&&(!h.relance||h.relance<=t))||(h.relance&&h.relance<=t)||(['absent','flyer'].includes(h.statut)&&!h.relance)||(h.statut==='rdv'&&h.rdvDate&&h.rdvDate<t&&!openTasks(h).length)));
 }
 function fmtD(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(1).replace('.',',')+' km'}
 const showTodo=()=>{
@@ -1224,6 +1229,10 @@ $('stBox').addEventListener('click',async e=>{
   if(e.target.id==='stSend'){$('stM').classList.remove('open');const {hid,did}=stCtx;if(cur&&cur.id===hid){openSend(did);return}const h=D.houses[hid];closePanel();map.setView([h.lat,h.lng],18);setTimeout(async()=>{await openHouse(hid,null,null,{tab:'devis',full:true});openSend(did)},300)}
 });
 $('stM').addEventListener('click',e=>{if(e.target.id==='stM')$('stM').classList.remove('open')});
+function openAbsent(){$('absSub').textContent=(cur.adresse?cur.adresse.split(' ').slice(0,4).join(' ')+' · ':'')+'As-tu laissé un flyer ?';$('absM').classList.add('open')}
+$('absM').addEventListener('click',async e=>{const b=e.target.closest('[data-abs]');if(e.target.id!=='absM'&&!b)return;$('absM').classList.remove('open');const k=b?b.dataset.abs:'';if(!k||!cur)return;
+  cur.statut=k;cur.relance=k==='flyer'?addDays(7):(cur.relance&&cur.relance>today()?cur.relance:addDays(2));
+  persist();haptic();toast('Enregistré : '+esc(SMAP[k].l));await redraw()});
 
 /* =================== Glisser pour supprimer un devis =================== */
 let swEl=null,swX=0,swY=0,swDx=0,swDrag=false,swBlock=false;
@@ -1428,7 +1437,7 @@ function taskItem({h,t}){
 function tournee(mins){
   const start=me||{lat:map.getCenter().lat,lng:map.getCenter().lng};
   const t=today();
-  let pool=Object.values(D.houses).filter(h=>(['absent','repere'].includes(h.statut)||(h.statut==='futur'&&h.relance&&h.relance<=t))&&dist(start,h)<3000);
+  let pool=Object.values(D.houses).filter(h=>(['absent','repere'].includes(h.statut)||(['futur','flyer'].includes(h.statut)&&h.relance&&h.relance<=t))&&dist(start,h)<3000);
   const route=[];let pos=start,time=0,walk=0;
   while(pool.length){
     let bi=0,bd=Infinity;pool.forEach((h,i)=>{const d=dist(pos,h);if(d<bd){bd=d;bi=i}});
@@ -1901,7 +1910,7 @@ function creneaux(all){
   const ouvert=['rdv','devis','signe','futur','aucun','refus'];
   const sl=SL.map(()=>({o:0,a:0,r:0})),jr=J.map(()=>({o:0,a:0,r:0}));
   let n=0;
-  for(const h of all)for(const x of h.hist){if(x.h==null)continue;const k=ouvert.includes(x.s)?'o':x.s==='absent'?'a':null;if(!k)continue;n++;
+  for(const h of all)for(const x of h.hist){if(x.h==null)continue;const k=ouvert.includes(x.s)?'o':(x.s==='absent'||x.s==='flyer')?'a':null;if(!k)continue;n++;
     const i=SL.findIndex(([,a,b])=>x.h>=a&&x.h<b);sl[i][k]++;if(x.s==='rdv')sl[i].r++;jr[x.w][k]++;if(x.s==='rdv')jr[x.w].r++}
   if(n<5)return '<p class="empty">Les créneaux apparaîtront après quelques jours de passages (au moins 5 portes notées).</p>';
   const row=(l,v)=>{const t=v.o+v.a;const p=t?Math.round(v.o/t*100):0;return t?`<div class="r"><span>${esc(l)}</span><span class="t"><i style="width:${p}%;background:#1f9d55"></i></span><span class="n">${p} %</span></div>`:''};
